@@ -13,9 +13,10 @@ from .boards import GESTURES
 from .config import Config
 from .link import BoardError
 from .service import Robot
+from .vision import FaceTracker, log
 
 
-def build(robot: Robot) -> MCPServer:
+def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
     server = MCPServer("robot")
 
     async def run(action, *args, done: str) -> str:
@@ -32,11 +33,21 @@ def build(robot: Robot) -> MCPServer:
 
     @server.tool(description="Turn the eyes. 60 is right, 100 is straight ahead, 130 is left.")
     async def look(angle: int) -> str:
+        await asyncio.to_thread(tracker.stop)
         return await run(robot.face.look, angle, done="Looking there")
 
     @server.tool(description="Let the eyes wander naturally.")
     async def look_around() -> str:
+        await asyncio.to_thread(tracker.stop)
         return await run(robot.face.look_around, done="Looking around")
+
+    @server.tool(description="Start or stop following the person in front with the eyes.")
+    async def follow_faces(enabled: bool) -> str:
+        try:
+            await asyncio.to_thread(tracker.start if enabled else tracker.stop)
+        except Exception as error:  # no OpenCV, no model
+            return f"Failed: {error}"
+        return "Following" if enabled else "Stopped following"
 
     if robot.config.enable_drive:
         @server.tool(description="Drive briefly. speed: forward positive, percent. "
@@ -64,9 +75,16 @@ def main() -> None:
         robot = Robot(config, fake_opener({k: FakeBoard(k) for k in ("face", "hand", "drive")}))
     else:
         robot = Robot(config)
+    tracker = FaceTracker(robot)
+    if config.follow_faces and "--fake" not in sys.argv:
+        try:
+            tracker.start()
+        except Exception as error:  # the other tools must still work
+            log(f"face following unavailable: {error}")
     try:
-        build(robot).run()
+        build(robot, tracker).run()
     finally:
+        tracker.stop()
         robot.close()
 
 

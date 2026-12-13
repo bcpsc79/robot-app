@@ -24,5 +24,7 @@ Voice-controlled robot: a Raspberry Pi 5 and three boards over USB serial.
 ## Not done yet
 - Dependencies are not installed; the agent and tool server have never run.
 - Firmware is unchanged: no board ID, no hand replies, WiFi still on.
-- Jaw movement with speech, camera face tracking and recognition.
+- Jaw movement with speech, face recognition.
+- Face following needs OpenCV (`sudo apt install python3-opencv`):
+  `python3 -m robot.vision --show`
 - School knowledge tool.

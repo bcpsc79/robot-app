@@ -25,6 +25,9 @@ class Config:
     enable_drive: bool = False
     max_drive_percent: int = 40
     max_drive_seconds: float = 2.0
+    camera: int = 0
+    follow_faces: bool = True
+    invert_eyes: bool = False
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -37,4 +40,7 @@ class Config:
             enable_drive=env("ENABLE_DRIVE", "0") == "1",
             max_drive_percent=int(env("MAX_DRIVE_PERCENT", "40")),
             max_drive_seconds=float(env("MAX_DRIVE_SECONDS", "2")),
+            camera=int(env("CAMERA", "0")),
+            follow_faces=env("FOLLOW_FACES", "1") == "1",
+            invert_eyes=env("INVERT_EYES", "0") == "1",
         )
