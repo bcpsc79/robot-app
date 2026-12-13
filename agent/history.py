@@ -20,7 +20,8 @@ def names_in(report: str) -> set[str]:
     """The known people in a camera report."""
     if not report.startswith(PREFIX):
         return set()
-    people = report[len(PREFIX):].split(" Closest:")[0].strip().rstrip(".")
+    first = report[len(PREFIX):].split("\n")[0]  # notes about people follow
+    people = first.split(" Closest:")[0].strip().rstrip(".")
     return {p for p in people.split(", ")
             if p and p != "nobody" and not p.endswith("you do not know")}
 

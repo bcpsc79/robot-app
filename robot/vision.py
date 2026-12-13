@@ -37,13 +37,17 @@ class LatestFrame:
 
     def _run(self):
         camera = self._open()
+        failing = False
         while not self._stop.is_set():
             ok, frame = camera.read()
             if ok:
+                failing = False
                 self._frame = frame
                 self._new.set()
                 continue
-            log("camera not delivering; retrying")
+            if not failing:  # once, not every two seconds
+                log("camera not delivering; retrying")
+                failing = True
             camera.release()
             self._stop.wait(2)
             camera = self._open()

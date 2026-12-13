@@ -85,5 +85,11 @@ class Sessions(unittest.TestCase):
         self.assertEqual(names_in("camera off"), set())
 
 
+class NotesTest(unittest.TestCase):
+    def test_only_names_are_read_from_a_note(self):
+        note = "In front of you: Rima.\nAbout Rima: Class 9. Paints.\nThey have just arrived."
+        self.assertEqual(names_in(note), {"Rima"})
+
+
 if __name__ == "__main__":
     unittest.main()

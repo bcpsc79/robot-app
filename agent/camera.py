@@ -4,14 +4,20 @@ import asyncio
 import time
 
 from loguru import logger
-from pipecat.frames.frames import LLMMessagesAppendFrame
+from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
+    BotStoppedSpeakingFrame,
+    LLMMessagesAppendFrame,
+    TranscriptionFrame,
+)
+from pipecat.observers.base_observer import BaseObserver, FramePushed
 
 from robot.presence import PREFIX
 
 NOBODY = f"{PREFIX} nobody."
 OFF = "The camera is off."  # as robot/vision.py says it
 GONE_SECONDS = 15.0  # nobody for this long, so whoever comes next is greeted
-GREET = "They have just arrived: greet them now, first, in one short sentence."
+GREET = "They have just arrived."  # on a line of its own: names come before it
 
 
 class Changes:
@@ -39,6 +45,23 @@ class Changes:
         return f"[Camera] {report}"
 
 
+class Talk(BaseObserver):
+    """When words were last heard or said: a face in mid-talk is nobody new."""
+
+    def __init__(self, clock=time.monotonic):
+        super().__init__()
+        self._clock = clock
+        self._at = float("-inf")
+
+    async def on_push_frame(self, data: FramePushed) -> None:
+        if isinstance(data.frame, (TranscriptionFrame, BotStartedSpeakingFrame,
+                                   BotStoppedSpeakingFrame)):
+            self._at = self._clock()
+
+    def quiet(self) -> bool:
+        return self._clock() - self._at >= GONE_SECONDS
+
+
 async def who_is_here(robot_tools) -> str:
     """The camera's report, or "" if it cannot be had."""
     try:
@@ -47,24 +70,32 @@ async def who_is_here(robot_tools) -> str:
         result = await session.call_tool("who_is_here", arguments={})
         return "".join(getattr(part, "text", "") for part in result.content)
     except Exception as error:
-        logger.warning(f"camera: {error}")
+        logger.debug(f"camera: {error}")  # also while shutting down
         return ""
 
 
 async def watch(robot_tools, worker, awake=lambda: True, greet: bool = False,
-                on_arrive=lambda: None, interval: float = 1.0) -> None:
+                on_arrive=lambda: None, quiet=lambda: True,
+                interval: float = 1.0) -> None:
     changes = Changes()
+    on = None
     while True:
         await asyncio.sleep(interval)
+        report = await who_is_here(robot_tools)
+        # Said here: on Windows the robot server's own messages are not shown
+        if report and on != (report != OFF):
+            on = report != OFF
+            logger.info("camera on" if on else "camera off (still opening, or none found)")
         if not awake():
             changes = Changes()  # on waking, say again who is here
             continue
-        if note := changes.note(await who_is_here(robot_tools)):
-            if changes.arrived:
+        if note := changes.note(report):
+            arrived = changes.arrived and quiet()
+            if arrived:
                 on_arrive()
-            hello = greet and changes.arrived
+            hello = greet and arrived
             if hello:
-                note = f"{note} {GREET}"
+                note = f"{note}\n{GREET}"
             logger.info(note)
             # run_llm=False: the model reads it but does not start talking
             await worker.queue_frames([LLMMessagesAppendFrame(

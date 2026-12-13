@@ -88,8 +88,7 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
                                  "do you see, what am I holding or wearing, how do I look, "
                                  "judge me. Never on your own, to greet, because of a "
                                  "[Camera] note or a search result, or to find out who "
-                                 "someone is. Say a few words first, such as 'Let me have "
-                                 "a look.' question: what they want to know, in English.")
+                                 "someone is. question: what they want to know, in English.")
         async def see(question: str) -> str:
             return await within(sight.look, question)
 
@@ -115,8 +114,7 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
         @server.tool(description="Remember the face of the person in front, to greet them by "
                                  "name later. Never call it in the same turn as the request. "
                                  "First settle the name: show it if you can, ask a yes or no "
-                                 "question containing it, such as 'Your name is Rima, is that "
-                                 "right?', and call only after a clear yes. Ask them to stand "
+                                 "question containing it, and call only after a clear yes. Ask them to stand "
                                  "close and look at the camera; taking the pictures needs "
                                  "about 10 seconds. name: in the script of the language they "
                                  "speak, so Bangla letters for a Bangla speaker; do not "
