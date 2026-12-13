@@ -29,6 +29,7 @@ class Config:
     follow_faces: bool = True
     invert_eyes: bool = True  # checked on the robot
     eye_gain: float = 1.8
+    camera_center: float = 0.26  # measured: where "straight ahead" is in the picture
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -45,4 +46,5 @@ class Config:
             follow_faces=env("FOLLOW_FACES", "1") == "1",
             invert_eyes=env("INVERT_EYES", "1") == "1",
             eye_gain=float(env("EYE_GAIN", "1.8")),
+            camera_center=float(env("CAMERA_CENTER", "0.26")),
         )

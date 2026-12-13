@@ -7,13 +7,13 @@ The camera is fixed: only the marble eyes move.
 from .boards import EYE_CENTER, EYE_LEFT, EYE_RIGHT
 
 
-def choose(faces, width, previous=None):
+def choose(faces, width, previous=None, center=0.5):
     """The biggest, most central face, preferring the one already followed."""
 
     def score(face):
         x, y, w, h = face
         centre = x + w / 2
-        value = w * h * (1 - 0.5 * abs(centre - width / 2) / (width / 2))
+        value = w * h * (1 - 0.5 * min(1.0, abs(centre / width - center) * 2))
         if previous is not None:
             px, py, pw, ph = previous
             if abs(centre - (px + pw / 2)) < pw and abs(y + h / 2 - (py + ph / 2)) < ph:
@@ -23,9 +23,10 @@ def choose(faces, width, previous=None):
     return max(faces, key=score, default=None)
 
 
-def eye_angle(face, width, invert=False, gain=1.0):
+def eye_angle(face, width, invert=False, gain=1.0, center=0.5):
     """`invert` flips the direction; this robot needs it (see Config.invert_eyes)."""
-    offset = (face[0] + face[2] / 2) / width * 2 - 1  # -1 image left, +1 image right
+    # 0 where `center` is (straight ahead), negative towards image left
+    offset = ((face[0] + face[2] / 2) / width - center) * 2
     offset = max(-1.0, min(1.0, (-offset if invert else offset) * gain))
     end = EYE_LEFT if offset < 0 else EYE_RIGHT
     return round(EYE_CENTER + (end - EYE_CENTER) * abs(offset))
@@ -39,7 +40,8 @@ class Follower:
     LOST_AFTER = 2.0       # seconds without a face before looking ahead again
     SMOOTHING = 0.7        # the sketch smooths too
 
-    def __init__(self, look, invert=False, gain=1.0):
+    def __init__(self, look, invert=False, gain=1.0, center=0.5):
+        self.center = center
         self.look = look
         self.invert = invert
         self.gain = gain
@@ -49,10 +51,10 @@ class Follower:
         self._sent_at = self._seen_at = float("-inf")
 
     def update(self, faces, width, now):
-        face = choose(faces, width, self.face)
+        face = choose(faces, width, self.face, self.center)
         if face is not None:
             self.face, self._seen_at = face, now
-            target = eye_angle(face, width, self.invert, self.gain)
+            target = eye_angle(face, width, self.invert, self.gain, self.center)
             self._angle += (target - self._angle) * self.SMOOTHING
         elif now - self._seen_at >= self.LOST_AFTER:
             self.face, self._angle = None, float(EYE_CENTER)

@@ -17,6 +17,9 @@ class TrackingTest(unittest.TestCase):
     def test_gain_reaches_the_ends_sooner(self):
         self.assertEqual(eye_angle(face(480), 640, gain=2.0), 60)
 
+    def test_off_centre_camera(self):
+        self.assertEqual(eye_angle(face(166), 640, center=0.26), 100)
+
     def test_main_person_is_the_nearest(self):
         near, far = face(150, 160), face(320, 60)
         self.assertEqual(choose([far, near], 640), near)

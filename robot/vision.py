@@ -99,7 +99,7 @@ class FaceTracker:
 
     def _run(self, cv2, detector):
         config = self.robot.config
-        follower = Follower(self._look, config.invert_eyes, config.eye_gain)
+        follower = Follower(self._look, config.invert_eyes, config.eye_gain, config.camera_center)
         frames = LatestFrame(lambda: self._open_camera(cv2), self._stop)
         count, since = 0, time.monotonic()
         try:
