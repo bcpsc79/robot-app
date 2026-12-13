@@ -11,6 +11,7 @@ import os
 import sys
 
 from mcp import StdioServerParameters
+from pipecat.adapters.schemas.tools_schema import ToolsSchema
 from pipecat.frames.frames import LLMRunFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineWorker, ProcessorUnusablePolicy
@@ -27,6 +28,7 @@ from pipecat.workers.runner import WorkerRunner
 from robot.config import ROOT, load_env
 
 from . import providers
+from .camera import watch
 from .language import ReplyLanguage
 
 PROMPT = """You are a school's humanoid robot. Reply in the language of the
@@ -46,14 +48,23 @@ Never say you have moved unless the tool call succeeded. If a tool fails, say so
 plainly. If you have no tool for what was asked, say you cannot do it. If
 you do not know a fact, say you do not know; never invent one. If you did not
 understand what was said, ask the person to repeat it.
-Do not drive unless someone clearly asks you to."""
+Do not drive unless someone clearly asks you to.
+
+Messages starting with "[Camera]" come from your own eyes; nobody said them.
+They tell you who is in front of you now; the latest one replaces those before
+it. Do not reply to them. A name in a note is someone you know: use it naturally,
+not in every sentence, and say it when asked who is there. Never make up a name
+for someone the note says you do not know."""
 
 
-async def build_pipeline(fake: bool) -> Pipeline:
+async def build_pipeline(fake: bool) -> tuple[Pipeline, MCPClient]:
     server_args = ["-m", "robot.server"] + (["--fake"] if fake else [])
     robot_tools = MCPClient(server_params=StdioServerParameters(
         command=sys.executable, args=server_args, cwd=str(ROOT), env=dict(os.environ)))
-    tools = await robot_tools.tools()
+    # who_is_here is not for the model: camera notes tell it without being asked
+    tools = ToolsSchema(standard_tools=[
+        tool for tool in (await robot_tools.tools()).standard_tools
+        if tool.name != "who_is_here"])
 
     stt = providers.build("STT") if providers.provider("STT") else None
     # A speech-to-speech service opens its session before the context arrives,
@@ -78,13 +89,14 @@ async def build_pipeline(fake: bool) -> Pipeline:
 
     stages = [transport.input(), stt, user, llm,
               ReplyLanguage() if tts else None, tts, transport.output(), assistant]
-    return Pipeline([stage for stage in stages if stage])
+    return Pipeline([stage for stage in stages if stage]), robot_tools
 
 
 async def main() -> None:
     load_env()
+    pipeline, robot_tools = await build_pipeline("--fake" in sys.argv)
     worker = PipelineWorker(
-        await build_pipeline("--fake" in sys.argv),
+        pipeline,
         idle_timeout_secs=None,  # a robot waits as long as it takes
         processor_unusable_policy=ProcessorUnusablePolicy.END,  # exit; systemd restarts
     )
@@ -93,7 +105,11 @@ async def main() -> None:
     if not providers.provider("STT"):
         # A speech-to-speech service ignores audio until it has been given the context.
         await worker.queue_frames([LLMRunFrame()])
-    await runner.run()
+    camera = asyncio.create_task(watch(robot_tools, worker))
+    try:
+        await runner.run()
+    finally:
+        camera.cancel()
 
 
 if __name__ == "__main__":
