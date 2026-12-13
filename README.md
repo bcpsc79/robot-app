@@ -14,6 +14,7 @@
   <img src="https://img.shields.io/badge/Raspberry%20Pi-5-A22846?style=flat-square&logo=raspberrypi&logoColor=white" alt="Raspberry Pi 5">
   <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11 or newer">
   <img src="https://img.shields.io/badge/Node.js-22%2B-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 22 or newer">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache%202.0-brightgreen?style=flat-square" alt="Apache 2.0 License"></a>
   <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs welcome"></a>
 </p>
 
@@ -185,7 +186,8 @@ in `vendor.lock`.
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to set
 up, test and open a pull request. For a bug or an idea,
-[open an issue](https://github.com/bcpsc79/robot-app/issues/new).
+[open an issue](https://github.com/bcpsc79/robot-app/issues/new). Please also read
+the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ### Top contributors
 
@@ -222,13 +224,13 @@ The people who built the robot itself, from
 ## Security
 
 If you find a security problem, please do not open a public issue. Tell a
-maintainer privately. Never put API keys, WiFi passwords or photos of faces in an
+maintainer privately, as described in [SECURITY.md](SECURITY.md). Never put API keys, WiFi passwords or photos of faces in an
 issue or a pull request.
 
 ## License
 
-This repository has **no license file yet**, so no permission to reuse the code is
-granted. Parts from others keep their own terms:
+robot-app is published under the [Apache 2.0 license](LICENSE). Parts from others
+keep their own terms, listed in [NOTICE](NOTICE):
 
 | Part | Terms |
 |---|---|

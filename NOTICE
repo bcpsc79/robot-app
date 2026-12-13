@@ -1,0 +1,15 @@
+robot-app
+Copyright 2026 the robot-app contributors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The licence does not cover the following, which keep their own terms:
+
+- ui/src/components/ui/            MIT, Eleven Labs (LICENSE.elevenlabs-ui.md)
+- ui/src/assets/animations/        see LICENSE.md in that folder
+- ui/src/assets/animations/news.gif
+                                   a third party's clip; no licence is granted
+- models/face_detection_yunet_*    see models/LICENSE.yunet
+- models/face_recognition_sface_*  see models/LICENSE.sface
+- models/*.onnx (wake word)        from, or trained with, openWakeWord and its
+                                   data; check their terms before commercial use
