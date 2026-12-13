@@ -15,14 +15,20 @@ from .link import BoardError
 from .service import Robot
 from .vision import FaceTracker, log
 
+# Longest a tool may take. Covers the 7 s a board needs when its port first opens.
+TIME_LIMIT_SECONDS = 10.0
+
 
 def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
     server = MCPServer("robot")
 
     async def run(action, *args, done: str) -> str:
-        """Report failures to the model as text, so it can say what is wrong."""
+        """Answer only when the action has ended. Report failures to the model
+        as text, so it can say what is wrong."""
         try:
-            await asyncio.to_thread(action, *args)
+            await asyncio.wait_for(asyncio.to_thread(action, *args), TIME_LIMIT_SECONDS)
+        except TimeoutError:
+            return f"Failed: not finished within {TIME_LIMIT_SECONDS:g} seconds"
         except BoardError as error:
             return f"Failed: {error}"
         return done

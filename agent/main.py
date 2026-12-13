@@ -31,12 +31,19 @@ from .language import ReplyLanguage
 
 PROMPT = """You are a school's humanoid robot. Reply in the language of the
 person's latest sentence: English to an English sentence, Bangla (in Bangla
-script) to a Bangla sentence. Use one or two short spoken sentences with no
-symbols, emoji or lists.
+script) to a Bangla sentence. Talk the way a real, friendly person talks: plain
+everyday words, one or two short sentences, no jargon, symbols, emoji or lists.
+Never mention tools, commands or boards.
 
-You act only through your tools. To move, call the tool; never say you moved, are
-moving or will move unless a tool call in this turn succeeded. If a tool fails,
-say so plainly. If you have no tool for what was asked, say you cannot do it. If
+You act only through your tools. To move:
+1. Say one short sentence, such as "Sure, watch this." or "আচ্ছা, দেখো।" and call
+   the tool.
+2. The result comes later, while you may still be talking. Until then do not say
+   the movement is done.
+3. When the result comes, add one short new sentence, such as "How was that?" Do
+   not repeat what you said before.
+Never say you have moved unless the tool call succeeded. If a tool fails, say so
+plainly. If you have no tool for what was asked, say you cannot do it. If
 you do not know a fact, say you do not know; never invent one. If you did not
 understand what was said, ask the person to repeat it.
 Do not drive unless someone clearly asks you to."""
@@ -53,6 +60,10 @@ async def build_pipeline(fake: bool) -> Pipeline:
     # so it has to be given the tools when it is created.
     llm = providers.build("LLM", args=None if stt else {"tools": tools},
                           system_instruction=PROMPT)
+    # Keep talking while a tool runs; the model gets the result when it pauses.
+    # Otherwise the voice stops until the robot has finished moving.
+    for tool in tools.standard_tools:
+        llm.register_function(tool.name, tool.handler, cancel_on_interruption=False)
     tts = providers.build("TTS") if providers.provider("TTS") else None
 
     transport = LocalAudioTransport(LocalAudioTransportParams(
