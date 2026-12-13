@@ -5,16 +5,19 @@
 
 The source is the team's earlier robot repo. Blood groups, joining dates and
 mobile numbers are not copied. robot/school_current.txt names who holds a post
-now and replaces the old holder; edit it when that changes, then rebuild. data/school.json is not committed: copy it to the
+now and replaces the old holder; edit it when that changes, then rebuild. Where
+several people share a post, "Post: new name < old name" replaces only that one. data/school.json is not committed: copy it to the
 Pi by hand. To add a Bangla spelling, put it in an entry's "aliases"; rebuilding
 keeps them.
 """
 
-import difflib
 import json
 import re
 import subprocess
 import sys
+
+import jellyfish
+from rapidfuzz import fuzz, process
 
 from .config import ROOT
 
@@ -24,7 +27,7 @@ REPO = "raiyanruhan/BCPSC-Robot"
 BRANCH = "Brain-Update"
 TEAM_REPO = "bcpsc79/robot-docs"  # its README lists who built the robot
 RESULTS = 5
-CLOSE = 0.8  # difflib ratio at which two words count as the same
+CLOSE = 82  # rapidfuzz ratio (of 100) at which two words count as the same
 MOBILE = re.compile(r"(?:\+?880[-\s]?|\b0)1\d(?:[-\s]?\d){8}")
 # Words that do not tell one entry from another
 IGNORED = set("""a an the is are of in at on for to and or who whom what which where when how
@@ -77,8 +80,10 @@ def clean(records, exclusive: str, readme: str, current: str = "") -> dict:
         post, sep, name = (part.strip() for part in line.partition(":"))
         if not sep:
             continue
+        name, _, old = name.partition(" < ")
         held = [e for e in entries
-                if e.get("role", "").split(",")[0].casefold() == post.casefold()]
+                if e.get("role", "").split(",")[0].casefold() == post.casefold()
+                and (not old or e["name"] in (old, name))]
         for entry in held:
             entry["name"] = name
         if not held:
@@ -110,8 +115,20 @@ def pinned(path=DATA) -> str:
 
 def words(text: str) -> list:
     # Not \w+, which cuts Bangla words at their vowel signs
-    found = re.split(r"[\s,.;:!?()\[\]\"'’/|&+\-।]+", text.casefold())
+    joined = re.sub("['’]", "", text.casefold())  # ma'am stays one word
+    found = re.split(r"[\s,.;:!?()\[\]\"/|&+\-।]+", joined)
     return [w for w in found if len(w) > 1 and w not in IGNORED]
+
+
+def likeness(word: str, have: list) -> float:
+    """How well the best of `have` matches: by spelling, or else by sound, as
+    names are written many ways in English letters (Juhi, Juhee)."""
+    if close := process.extractOne(word, have, scorer=fuzz.ratio, score_cutoff=CLOSE):
+        return close[1]
+    heard = jellyfish.metaphone(word) if word.isascii() else ""
+    if len(heard) > 1 and any(jellyfish.metaphone(h) == heard for h in have if h.isascii()):
+        return CLOSE
+    return 0
 
 
 def search(query: str, entries: list) -> list:
@@ -124,9 +141,7 @@ def search(query: str, entries: list) -> list:
         extra = [w for key, more in ALSO.items() if role.casefold() == key for w in more]
         have = words(" ".join([entry.get("name", ""), role, entry.get("text", ""),
                                entry.get("keywords", ""), *entry["aliases"]])) + extra
-        best = [max((difflib.SequenceMatcher(None, w, h).ratio() for h in have), default=0)
-                for w in wanted]
-        matched = [score for score in best if score >= CLOSE]
+        matched = [score for w in wanted if (score := likeness(w, have))]
         if wanted and len(matched) * 2 > len(wanted):
             # On a tie, a person comes before a paragraph that mentions the word
             scored.append((-len(matched), -sum(matched), "text" in entry, position, entry))

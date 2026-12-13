@@ -61,6 +61,17 @@ class SchoolTest(unittest.TestCase):
         self.assertEqual(data["pinned"]["Principal"], "Col New Person")
         self.assertEqual(data["pinned"]["Chairman"], "Brig Other")
 
+    def test_one_of_several_in_a_post_can_be_replaced(self):
+        records = [{"Position": "GUARDIAN MEMBER", "Name": n, "Institution": "Public School"}
+                   for n in ("First", "Second")]
+        data = school.clean(records, "", README, "Guardian Member: Third < First")
+        self.assertEqual([e["name"] for e in data["entries"][:2]], ["Third", "Second"])
+
+    def test_other_spellings_of_a_name(self):
+        entries = [{"name": "Nargis Banu juhee", "role": "Senior Teacher", "aliases": []}]
+        for query in ("Juhi", "Nargis Bano Juhi", "Juhi ma'am"):
+            self.assertEqual(school.search(query, entries), entries, query)
+
     def test_bangla_alias(self):
         self.data["entries"][2]["aliases"] = ["রহিম উদ্দিন"]
         self.assertEqual(school.search("রহিম উদ্দিন", self.data["entries"]),

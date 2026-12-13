@@ -1,3 +1,6 @@
 # Installed into deps/ (no venv): ./install.sh
 ./vendor/pipecat[cartesia,google,local,mcp]
 pyserial
+# Finding names in the school records
+rapidfuzz
+jellyfish
