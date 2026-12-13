@@ -1,135 +1,238 @@
-# robot-app
+<h1 align="center">robot-app</h1>
 
-Voice-controlled robot: a Raspberry Pi 5 and three boards over USB serial.
+<h3 align="center">A voice-controlled humanoid. You talk to it, and it moves.</h3>
 
-    mic/speaker -> agent/ (Pipecat: speech to text -> LLM -> voice)
-                      | MCP
-                   robot/  (owns all serial ports)
-                      |-- face board   eyes, jaw
-                      |-- hand board   fingers
-                      `-- drive board  motors
+<p align="center">
+  <a href="https://github.com/bcpsc79/robot-docs">Robot documentation</a> ·
+  <a href="https://github.com/bcpsc79/robot-app/issues/new">Report a bug</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a>
+</p>
 
-## Layout
-- `agent/` voice agent
-- `robot/` serial links, board protocols, tools, fake boards
-- `firmware/` the three sketches (WiFi credentials removed from the face sketch)
-- `test/unit/` runs without hardware; `test/hardware/` talks to the real boards
-- `vendor/` upstream clones, not committed; commits listed in `vendor.lock`
+---
 
-## Voice chain
-Set in `.env`: `STT_PROVIDER`, `LLM_PROVIDER`, `TTS_PROVIDER` and their `_MODEL`,
-`_VOICE`, `_OPTIONS` and `_ARGS`. The default in `.env.example` is speech to
-speech with Gemini Live; separate stages are shown there too. Any other Pipecat
-service works as `package.module:ClassName` with its key in `<STAGE>_API_KEY`.
+<p align="center">
+  <img src="https://img.shields.io/badge/Raspberry%20Pi-5-A22846?style=flat-square&logo=raspberrypi&logoColor=white" alt="Raspberry Pi 5">
+  <img src="https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11 or newer">
+  <img src="https://img.shields.io/badge/Node.js-22%2B-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js 22 or newer">
+  <a href="CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square" alt="PRs welcome"></a>
+</p>
 
-## Run
-    python3 -m unittest discover -s test/unit -t . -v
-    ./install.sh                    # Python 3.11+, needs vendor/ clones
-    cp .env.example .env            # then add the API keys
-    ./run.sh --fake                 # stand-in boards
+---
 
-## Chest screen
-`ui/` is an Electron app (React, Tailwind, ElevenLabs UI) for the 5 inch 800x480
-HDMI screen. `agent/screen.py` tells it what the robot is doing over a local
-WebSocket; `robot/preview.py` gives it the camera. It never opens the microphone
-or camera itself. Needs Node.js 22 or newer.
+## Table of Contents
 
-    cd ui && npm ci && npm run build    # once, and after changing the screen
-    npm run demo                        # no robot needed; keys 1 to 9 and 0 pick a screen
-    npm run check                       # contrast of the theme colours
+* [Demonstration](#demonstration)
+* [Introduction](#introduction)
+  * [How the parts connect](#how-the-parts-connect)
+  * [Project layout](#project-layout)
+  * [Documentation](#documentation)
+* [Install](#install)
+* [Setup](#setup)
+* [Design Philosophy](#design-philosophy)
+* [Contributing](#contributing)
+* [Roadmap](#roadmap)
+* [Security](#security)
+* [License](#license)
 
-To see face saving with a real camera (after the build), from the top folder:
+## Demonstration
 
-    PYTHONPATH=deps python3 -m test.hardware.screen
-    $env:PYTHONPATH="deps"; py -3.13 -m test.hardware.screen      # PowerShell
+The 5 inch chest screen, captured in its demo mode. The words are made up.
 
-With `SCREEN=1` `./run.sh` opens it. On Linux it is fullscreen and locked
-(`Ctrl+Q` closes, `F11` leaves fullscreen); set `SCREEN_KIOSK` to force either.
-Colours, type and size: `ui/src/theme.css`. Words: `ui/src/strings.ts`. Timings:
-`ui/src/config.ts`. `ui/src/components/ui/` is copied unchanged from
-github.com/elevenlabs/ui (commit ab51fc7, MIT); do not edit it. Animations are
-from LottieFiles; sources and licence: `ui/src/assets/animations/LICENSE.md`.
+| Asleep | Checking the weather |
+|:---:|:---:|
+| <img src="docs/images/screen-sleep.png" width="400" alt="Sleep screen saying: Say Hey Robot"> | <img src="docs/images/screen-thinking.png" width="400" alt="Screen showing a weather animation and the words Checking the weather"> |
+| **Answering in English** | **Answering in Bangla** |
+| <img src="docs/images/screen-speaking.png" width="400" alt="An English question and answer about the weather"> | <img src="docs/images/screen-bangla.png" width="400" alt="The same question and answer in Bangla"> |
 
-## Sleep mode
-Off until `models/hey_robot.onnx` exists (not committed yet); then set
-`SLEEP_MODE=1`. The robot starts asleep: the microphone goes only to the wake word, on the Pi,
-and there is no Gemini session. "Hey Robot" opens one; it says "Yes?", or answers
-straight away if you went on talking. It sleeps after `SLEEP_AFTER_SECONDS` of
-quiet, or when told to go to sleep.
+## Introduction
 
-    PYTHONPATH=deps python3 -m test.hardware.wake    # count wake words on the mic
+robot-app runs a humanoid robot built by students of Bogura Cantonment Public
+School and College. A Raspberry Pi 5 listens, answers in Bangla or English, and
+moves the robot through three microcontroller boards.
 
-`models/hey_robot.onnx` is made from computer voices by `tools/train_wake.py`.
-To make it, on a PC with about 2 GB free, put in one folder:
+### How the parts connect
 
-    voices/  en_US-libritts_r-medium and en_GB-vctk-medium (.onnx and .onnx.json)
-             from https://huggingface.co/rhasspy/piper-voices/tree/main/en
-    data/    from https://huggingface.co/datasets/davidscripka/openwakeword_features
-             val.npy = validation_set_features.npy
-             acav_part.npy = the first 1.3 GB of openwakeword_features_ACAV100M_2000_hrs_16bit.npy
+```mermaid
+flowchart LR
+    io([Mic and speaker]) <--> agent
+    agent <--> gemini([Gemini Live])
+    subgraph pi [Raspberry Pi 5]
+        agent["agent/<br>Pipecat voice pipeline"]
+        robot["robot/<br>owns serial ports and camera"]
+        screen["ui/<br>chest screen"]
+        agent -- MCP over stdio --> robot
+        agent -- WebSocket --> screen
+        robot -- camera pictures --> screen
+    end
+    robot -- USB serial --> face["Face ESP32<br>eyes, jaw"]
+    robot -- USB serial --> drive["Drive ESP32<br>motors"]
+    face -. WiFi .-> hand["Hand ESP8266<br>5 fingers"]
+```
 
-then `pip install piper-tts onnx torch` and `python3 tools/train_wake.py FOLDER`.
-The ACAV100M sounds are licensed CC BY-NC-SA 4.0: not for commercial use.
-
-## How the parts connect
 - At start `robot.server` prints one line saying what is on, and what to set for
   what is off.
-- `--fake` replaces the boards only. A camera, if there is one, is still used.
 - The instructions given to the model match the tools it has (`ABILITIES` in
   `agent/main.py`). A new tool that needs words goes there.
-- `look` and `look_around` hold the eyes for a few seconds; then they follow faces
-  again. `follow_faces` stops or starts that for good.
-- With no pictures arriving the robot is told the camera is off, not that nobody
-  is there.
-- While `see` runs, and a little after, the chest screen shows the camera.
-- Without sleep mode, a newly arrived visitor starts a new history file.
+- A new body part is a new adapter in `robot/boards.py` and a tool in
+  `robot/server.py`.
 
-## Sessions and history
-What is said is saved as text, one file per session, in `data/sessions/*.jsonl`
-(not committed). No audio is kept. Files older than `HISTORY_DAYS` are deleted;
-`HISTORY=0` saves nothing. Tell people the robot records what they say.
+### Project layout
 
-With sleep mode on, the next wake goes on with the same session (the model gets
-its last 10 lines) only if the robot slept because of chatter or a lost
-connection, less than `HISTORY_KEEP_MINUTES` ago, and the camera does not see a
-different known person. After silence or "go to sleep" it starts a new one.
+| Path | What is in it |
+|---|---|
+| `agent/` | Voice agent |
+| `robot/` | Serial links, board protocols, tools, camera, fake boards |
+| `ui/` | Chest screen app (Electron, React, Tailwind, ElevenLabs UI) |
+| `firmware/` | The three Arduino sketches (WiFi credentials removed from the face sketch) |
+| `models/` | Face detection, face recognition and wake word models |
+| `test/unit/` | Runs without hardware |
+| `test/hardware/` | Talks to the real boards, camera and mic |
+| `tools/` | Wake word training |
+| `deploy/` | Service file for auto-start |
+| `vendor/` | Upstream clones, not committed; commits listed in `vendor.lock` |
 
-## Face recognition
-Put photos in `faces/<Name>/*.jpg`, and what the robot should know about the person
-in `faces/<Name>/info.txt`. Check them with `python3 -m robot.faces`.
-The agent is told who is in front of the robot whenever that changes.
+### Documentation
 
-With `ALLOW_REMEMBER=1` the robot can also learn a face when asked
-(`remember_person`), correct the name (`rename_person`) and forget those it
-learned that way (`forget_person`). `show_name` puts a name on the chest screen
-to check its spelling first. Saving takes about 10 seconds.
+Each feature is explained in the [guide](docs/guide.md):
 
-## What do you see?
-With `ALLOW_SEE=1` people can ask the robot to look: "what am I holding?", "how do
-I look?". Only then is one camera picture sent to Google (`robot/see.py`); it is
-not saved on the robot. Gemini's free tier lets Google use what is sent.
+* [Sleep mode and "Hey Robot"](docs/guide.md#sleep-mode-and-hey-robot)
+* [Chest screen](docs/guide.md#chest-screen)
+* [Face following and recognition](docs/guide.md#face-following-and-recognition)
+* ["What do you see?"](docs/guide.md#what-do-you-see)
+* [School records, web search, weather and news](docs/guide.md#school-records-web-search-weather-and-news)
+* [Sessions and history](docs/guide.md#sessions-and-history)
 
-    python3 -m robot.see photo.jpg "what is this?"
+The robot itself (mechanics, electronics, team) is documented in
+[robot-docs](https://github.com/bcpsc79/robot-docs).
 
-## School records and web search
-    python3 -m robot.school --build     # needs gh; writes data/school.json
-    python3 -m robot.school principal   # try a search
+## Install
 
-`data/` is not committed: copy `data/school.json` to the Pi by hand. With
-`FIRECRAWL_API_KEY` in `.env` the robot can also search the web.
+You need Python 3.11 or newer, and Node.js 22 or newer for the chest screen.
+On the Pi, also:
 
-## Weather and news
-With `OPENWEATHERMAP_API_KEY` the robot tells the weather (Bogura unless another
-place is named). With `NEWSDATA_IO_API_KEY` it reads Bangladesh or international
-news by category or topic. The free news plan allows 200 calls a day, and its news
-is 12 hours late.
+```bash
+sudo apt install portaudio19-dev python3-opencv
+```
 
-    python3 -m robot.weather Dhaka
-    python3 -m robot.news international sports
+Then:
 
-## Not done yet
-- The agent has not been tried with a microphone, or on the Pi.
-- Firmware is unchanged: no board ID, no hand replies, WiFi still on.
-- Jaw movement with speech.
-- Face following needs OpenCV (`sudo apt install python3-opencv`):
-  `python3 -m robot.vision --show`
+```bash
+git clone https://github.com/bcpsc79/robot-app.git
+cd robot-app
+
+# fetch the upstream sources at their pinned commits
+grep -v '^#' vendor.lock | while read -r name url commit; do
+  git clone "$url" "vendor/$name" && git -C "vendor/$name" checkout "$commit"
+done
+
+./install.sh          # installs into deps/, no virtual environment
+```
+
+On Windows use Git Bash, and set `PYTHON="py -3.13"` for `install.sh` and `run.sh`.
+
+## Setup
+
+```bash
+cp .env.example .env  # then add GOOGLE_API_KEY and the board ports
+./run.sh --fake       # stand-in boards, safe without a robot
+./run.sh              # the real robot
+```
+
+`--fake` replaces the boards only. A camera, if there is one, is still used.
+Never commit `.env`.
+
+Run the tests anywhere, with no hardware:
+
+```bash
+python3 -m unittest discover -s test/unit -t . -v
+```
+
+### Keys
+
+| Key in `.env` | Turns on | Required |
+|---|---|:---:|
+| `GOOGLE_API_KEY` | The voice itself | Yes |
+| `FIRECRAWL_API_KEY` | Web search | No |
+| `OPENWEATHERMAP_API_KEY` | Weather | No |
+| `NEWSDATA_IO_API_KEY` | News | No |
+
+### Voice chain
+
+Set in `.env`: `STT_PROVIDER`, `LLM_PROVIDER`, `TTS_PROVIDER` and their `_MODEL`,
+`_VOICE`, `_OPTIONS` and `_ARGS`. The default is speech to speech with Gemini
+Live; separate stages are shown in `.env.example` too. Any other Pipecat service
+works as `package.module:ClassName` with its key in `<STAGE>_API_KEY`.
+
+> [!IMPORTANT]
+> Tell people the robot records what they say. Gemini's free tier lets Google use
+> what is sent, so check its terms before students under 18 talk to the robot.
+
+## Design Philosophy
+
+**One owner for the hardware.** Only `robot/` opens serial ports and the camera.
+Everything else asks it through tools.
+
+**Parts can be swapped.** Each voice stage is picked in `.env`, without code
+changes.
+
+**Off until tested or allowed.** Driving, sleep mode, saving faces and sending
+pictures are all off by default.
+
+**Built on open source.** Pipecat, the Model Context Protocol and others, pinned
+in `vendor.lock`.
+
+## Contributing
+
+Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to set
+up, test and open a pull request. For a bug or an idea,
+[open an issue](https://github.com/bcpsc79/robot-app/issues/new).
+
+### Top contributors
+
+<a href="https://github.com/bcpsc79/robot-app/graphs/contributors">
+  <img src="https://contrib.rocks/image?repo=bcpsc79/robot-app" alt="Top contributors">
+</a>
+
+### The robot's team
+
+The people who built the robot itself, from
+[robot-docs](https://github.com/bcpsc79/robot-docs):
+
+| Name | Role |
+|---|---|
+| Raiyan Bin Rashid | Software lead and AI system |
+| Jotirmoy Bhowmik | Software and system integration |
+| Farsad E Hossain | Hardware architecture, 3D design, mechanical preparation |
+| Naif Bin Nasim | Hardware and power distribution |
+| Fairuz Lubna Karim | Visual design and presentation |
+| Nahin Rahman | Hardware support |
+
+## Roadmap
+
+| Part | Status |
+|---|---|
+| Eyes, face following | Working on the robot |
+| Hand gestures | Working on the robot |
+| Jaw | **Not moving**, although commands are accepted |
+| Voice agent | Tried with test audio and stand-in boards; not with a mic or on the Pi |
+| Chest screen | Run on Windows; not on the Pi |
+| Face recognition, sleep mode | Not tried on the robot |
+| Drive board | Never tested |
+
+## Security
+
+If you find a security problem, please do not open a public issue. Tell a
+maintainer privately. Never put API keys, WiFi passwords or photos of faces in an
+issue or a pull request.
+
+## License
+
+This repository has **no license file yet**, so no permission to reuse the code is
+granted. Parts from others keep their own terms:
+
+| Part | Terms |
+|---|---|
+| `ui/src/components/ui/` | [MIT](ui/src/components/ui/LICENSE.elevenlabs-ui.md) |
+| `ui/src/assets/animations/` | [See the licence file](ui/src/assets/animations/LICENSE.md); `news.gif` is not covered |
+| Face models | [YuNet](models/LICENSE.yunet), [SFace](models/LICENSE.sface) |
+| Wake word models | From, or trained with, [openWakeWord](https://github.com/dscripka/openWakeWord) and its data; check their terms before commercial use |

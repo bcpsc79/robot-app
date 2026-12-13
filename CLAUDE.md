@@ -66,7 +66,7 @@ Off by default (`SLEEP_MODE=0`) until `models/hey_robot.onnx` is trained and tes
 after the microphone, `agent/live.py` opens and closes the Gemini session. Each
 wake is a new conversation. Wake word: openWakeWord on onnxruntime
 (`install.sh` adds it with `--no-deps`); retrain with `tools/train_wake.py`
-(see README). Tune `WAKE_SENSITIVITY` on the real mic with
+(see `docs/guide.md`). Tune `WAKE_SENSITIVITY` on the real mic with
 `python3 -m test.hardware.wake`. Vosk is the backup if it works badly. No noise
 cleaning yet: add it only if real tests show a need.
 
@@ -77,11 +77,11 @@ tried on the Pi, by voice or against Gemini.
 
 ## History
 `agent/history.py` (files and the keep-or-new rule), `agent/record.py` (reads the
-pipeline). See README. **Unit tests only: not run against Gemini.** Ask before any
+pipeline). See `docs/guide.md`. **Unit tests only: not run against Gemini.** Ask before any
 test that calls Gemini with the team's key.
 
 ## Chest screen
-See README. `agent/screen.py` (hub and launcher), `agent/screen_state.py`,
+See `docs/guide.md`. `agent/screen.py` (hub and launcher), `agent/screen_state.py`,
 `robot/preview.py` (camera, port 8766), `ui/` (Electron). The sleep screen only
 shows with `SLEEP_MODE=1`. To check on the Pi: Node.js version, Electron starts,
 CPU with voice and camera together, and whether plugging in the HDMI screen moves
