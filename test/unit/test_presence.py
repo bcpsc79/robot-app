@@ -77,6 +77,23 @@ class ChangesTest(unittest.TestCase):
         self.assertIsNone(c.note("In front of you: Ruhan."))
         self.assertIsNotNone(c.note("In front of you: nobody."))
 
+    def test_greets_arrivals_but_not_a_flicker(self):
+        now = [0.0]
+        c = Changes(clock=lambda: now[0])
+
+        def arrived(report):
+            c.note(f"In front of you: {report}.")
+            return c.arrived
+
+        self.assertTrue(arrived("Ruhan"))
+        self.assertFalse(arrived("Ruhan, 1 person you do not know"))
+        self.assertFalse(arrived("nobody"))
+        now[0] = 5
+        self.assertFalse(arrived("Ruhan"))  # only looked away
+        arrived("nobody")
+        now[0] = 30
+        self.assertTrue(arrived("1 person you do not know"))
+
 
 if __name__ == "__main__":
     unittest.main()
