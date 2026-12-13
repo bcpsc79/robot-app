@@ -11,6 +11,7 @@ from mcp.server.mcpserver import MCPServer
 
 from .boards import GESTURES
 from .config import Config
+from .faces import photos
 from .link import BoardError
 from .service import Robot
 from .vision import FaceTracker, log
@@ -20,7 +21,8 @@ TIME_LIMIT_SECONDS = 10.0
 
 
 def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
-    server = MCPServer("robot")
+    # WARNING: the agent asks who is here every second
+    server = MCPServer("robot", log_level="WARNING")
 
     async def run(action, *args, done: str) -> str:
         """Answer only when the action has ended. Report failures to the model
@@ -39,12 +41,12 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
 
     @server.tool(description="Turn the eyes. 60 is right, 100 is straight ahead, 130 is left.")
     async def look(angle: int) -> str:
-        await asyncio.to_thread(tracker.stop)
+        tracker.following = False
         return await run(robot.face.look, angle, done="Looking there")
 
     @server.tool(description="Let the eyes wander naturally.")
     async def look_around() -> str:
-        await asyncio.to_thread(tracker.stop)
+        tracker.following = False
         return await run(robot.face.look_around, done="Looking around")
 
     @server.tool(description="Open the mouth: 0 is closed, 1 is fully open.")
@@ -53,11 +55,17 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
 
     @server.tool(description="Start or stop following the person in front with the eyes.")
     async def follow_faces(enabled: bool) -> str:
-        try:
-            await asyncio.to_thread(tracker.start if enabled else tracker.stop)
-        except Exception as error:  # no OpenCV, no model
-            return f"Failed: {error}"
+        tracker.following = enabled
+        if enabled:
+            try:
+                await asyncio.to_thread(tracker.start)
+            except Exception as error:  # no OpenCV, no model
+                return f"Failed: {error}"
         return "Following" if enabled else "Stopped following"
+
+    @server.tool(description="Who the camera sees now.")
+    async def who_is_here() -> str:
+        return tracker.describe()
 
     if robot.config.enable_drive:
         @server.tool(description="Drive briefly. speed: forward positive, percent. "
@@ -86,7 +94,8 @@ def main() -> None:
     else:
         robot = Robot(config)
     tracker = FaceTracker(robot)
-    if config.follow_faces and "--fake" not in sys.argv:
+    tracker.following = config.follow_faces
+    if (config.follow_faces or photos()) and "--fake" not in sys.argv:
         try:
             tracker.start()
         except Exception as error:  # the other tools must still work

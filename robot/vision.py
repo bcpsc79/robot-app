@@ -1,14 +1,17 @@
-"""Camera and face detection, using OpenCV's YuNet (see models/).
+"""Camera, face detection (OpenCV's YuNet) and recognition (see faces.py).
 
     python3 -m robot.vision [--show]    # follow faces; --show draws a live window
 """
 
+import queue
 import sys
 import threading
 import time
 
 from .config import ROOT, Config
+from .faces import FaceBank, photos
 from .link import BoardError
+from .presence import Presence
 from .tracking import Follower
 
 MODEL = ROOT / "models" / "face_detection_yunet_2023mar.onnx"
@@ -56,16 +59,65 @@ def log(message):
     print(message, file=sys.stderr, flush=True)  # stdout belongs to MCP
 
 
+class Recogniser:
+    """Names faces on its own thread, so that the eyes never wait for it."""
+
+    def __init__(self, presence, threshold, stop):
+        self.presence = presence
+        self._bank = FaceBank(threshold)
+        self._stop = stop
+        self._jobs = queue.Queue(maxsize=1)
+        self.ready = threading.Event()  # set while there is nothing to do
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def submit(self, track, frame, face):
+        self.ready.clear()
+        self._jobs.put((track, frame, face))
+
+    def _run(self):
+        try:
+            self._bank.load(log=log)  # takes a while with many photos
+        except Exception as error:
+            log(f"face recognition unavailable: {error}")
+            return
+        log(f"recognising: {', '.join(sorted(set(self._bank.names))) or 'nobody'}")
+        self.ready.set()
+        while not self._stop.is_set():
+            try:
+                track, frame, face = self._jobs.get(timeout=0.5)
+            except queue.Empty:
+                continue
+            try:
+                name = self._bank.match(self._bank.feature(frame, face))
+                self.presence.record(track, name)
+            except Exception as error:
+                log(f"face recognition: {error}")
+            self.ready.set()
+
+    def join(self):
+        self._thread.join(timeout=5)
+
+
 class FaceTracker:
     def __init__(self, robot, show=False):
         self.robot = robot
         self.show = show
+        self.following = True  # move the eyes; recognition runs either way
+        self.presence = Presence()
         self._stop = threading.Event()
         self._thread = None
 
+    @property
+    def running(self):
+        return bool(self._thread and self._thread.is_alive())
+
+    def describe(self) -> str:
+        return self.presence.describe() if self.running else "The camera is off."
+
     def start(self):
-        """Follow in the background. Raises if OpenCV or the model is missing."""
-        if self._thread and self._thread.is_alive():
+        """Watch in the background. Raises if OpenCV or the model is missing."""
+        if self.running:
             return
         args = self._load()
         self._stop.clear()
@@ -100,6 +152,12 @@ class FaceTracker:
     def _run(self, cv2, detector):
         config = self.robot.config
         follower = Follower(self._look, config.invert_eyes, config.eye_gain, config.camera_center)
+        recogniser = None
+        if photos():
+            try:
+                recogniser = Recogniser(self.presence, config.face_match, self._stop)
+            except Exception as error:  # eyes must still follow
+                log(f"face recognition unavailable: {error}")
         frames = LatestFrame(lambda: self._open_camera(cv2), self._stop)
         count, since = 0, time.monotonic()
         try:
@@ -110,11 +168,23 @@ class FaceTracker:
                 small = cv2.resize(frame, (DETECT_WIDTH, DETECT_HEIGHT))
                 _, found = detector.detect(small)
                 scale = frame.shape[1] / DETECT_WIDTH
-                faces = [] if found is None else [tuple(int(v * scale) for v in f[:4]) for f in found]
-                follower.update(faces, frame.shape[1], time.monotonic())
+                found = [] if found is None else found
+                faces = [tuple(int(v * scale) for v in f[:4]) for f in found]
+                now = time.monotonic()
+                if self.following:
+                    follower.update(faces, frame.shape[1], now)
+                if recogniser:
+                    tracks = self.presence.update(faces, now)
+                    if recogniser.ready.is_set():
+                        due = self.presence.due(tracks, now)
+                        if due is not None:
+                            row = found[due].copy()
+                            row[:14] *= scale  # box and landmarks; the last is the score
+                            recogniser.submit(tracks[due], frame.copy(), row)
                 count += 1
                 if time.monotonic() - since >= 1:
-                    log(f"{count} fps, {len(faces)} face(s), eyes {follower.sent}")
+                    log(f"{count} fps, {len(faces)} face(s), eyes {follower.sent}. "
+                        f"{self.presence.describe()}")
                     count, since = 0, time.monotonic()
                 if self.show:
                     for x, y, w, h in faces:
@@ -127,6 +197,8 @@ class FaceTracker:
         finally:
             self._stop.set()
             frames.join()
+            if recogniser:
+                recogniser.join()
             if self.show:
                 cv2.destroyAllWindows()
 

@@ -1,0 +1,67 @@
+import unittest
+
+from agent.camera import Changes
+from robot.presence import Presence
+
+
+def face(x, width=100):
+    return (x, 100, width, width)
+
+
+class PresenceTest(unittest.TestCase):
+    def see(self, presence, faces, names, now):
+        for track, name in zip(presence.update(faces, now), names):
+            presence.record(track, name)
+
+    def test_a_name_needs_two_agreeing_results(self):
+        p = Presence()
+        self.see(p, [face(100)], ["Ruhan"], 0)
+        self.assertEqual(p.describe(), "In front of you: nobody.")
+        self.see(p, [face(110)], ["Ruhan"], 0.5)
+        self.assertEqual(p.describe(), "In front of you: Ruhan.")
+
+    def test_one_bad_result_does_not_change_the_name(self):
+        p = Presence()
+        for i, name in enumerate(["Ruhan", "Ruhan", "", "Other", ""]):
+            self.see(p, [face(100)], [name], i * 0.5)
+        self.assertEqual(p.describe(), "In front of you: Ruhan.")
+
+    def test_strangers_are_counted_and_the_closest_named(self):
+        p = Presence()
+        for i in range(3):
+            self.see(p, [face(0, 150), face(400)], ["Ruhan", ""], i * 0.5)
+        self.assertEqual(p.describe(), "In front of you: Ruhan, 1 person you do not know. "
+                                       "Closest: Ruhan.")
+
+    def test_people_leave_after_a_while(self):
+        p = Presence()
+        for i in range(2):
+            self.see(p, [face(100)], ["Ruhan"], i * 0.5)
+        p.update([], 1.0)  # briefly lost
+        self.assertIn("Ruhan", p.describe())
+        p.update([], 3.0)
+        self.assertEqual(p.describe(), "In front of you: nobody.")
+
+    def test_checks_are_rare_and_skip_small_faces(self):
+        p = Presence()
+        tracks = p.update([face(0, 40), face(300)], 0)
+        self.assertEqual(p.due(tracks, 0), 1)
+        self.assertIsNone(p.due(tracks, 0.1))
+        for _ in range(2):
+            p.record(tracks[1], "Ruhan")
+        self.assertIsNone(p.due(tracks, 1.0))
+        self.assertEqual(p.due(tracks, 3.0), 1)
+
+
+class ChangesTest(unittest.TestCase):
+    def test_only_changes_are_news(self):
+        c = Changes()
+        self.assertIsNone(c.note("In front of you: nobody."))
+        self.assertIsNone(c.note("The camera is off."))
+        self.assertEqual(c.note("In front of you: Ruhan."), "[Camera] In front of you: Ruhan.")
+        self.assertIsNone(c.note("In front of you: Ruhan."))
+        self.assertIsNotNone(c.note("In front of you: nobody."))
+
+
+if __name__ == "__main__":
+    unittest.main()
