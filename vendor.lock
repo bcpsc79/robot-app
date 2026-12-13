@@ -1,0 +1,4 @@
+# Upstream sources cloned into vendor/ (not committed). name url commit
+pipecat https://github.com/pipecat-ai/pipecat 86d7841f87c5c36d7a3605af8118a55b9117bea5
+python-sdk https://github.com/modelcontextprotocol/python-sdk 51a5962b1e246802a2cca54e8fdf81799c2a30fb
+reachy_mini_conversation_app https://github.com/pollen-robotics/reachy_mini_conversation_app 2679150eefca398121e6d8685977dd139aee73b0

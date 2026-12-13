@@ -1,0 +1,74 @@
+"""MCP server: the robot's abilities as tools. Add new abilities here.
+
+Run by the agent over stdio. `--fake` uses stand-in boards.
+"""
+
+import asyncio
+import dataclasses
+import sys
+
+from mcp.server.mcpserver import MCPServer
+
+from .boards import GESTURES
+from .config import Config
+from .link import BoardError
+from .service import Robot
+
+
+def build(robot: Robot) -> MCPServer:
+    server = MCPServer("robot")
+
+    async def run(action, *args, done: str) -> str:
+        """Report failures to the model as text, so it can say what is wrong."""
+        try:
+            await asyncio.to_thread(action, *args)
+        except BoardError as error:
+            return f"Failed: {error}"
+        return done
+
+    @server.tool(description=f"Make a hand gesture. One of: {', '.join(GESTURES)}.")
+    async def gesture(name: str) -> str:
+        return await run(robot.gesture, name, done=f"Sent {name}")
+
+    @server.tool(description="Turn the eyes. 60 is right, 100 is straight ahead, 130 is left.")
+    async def look(angle: int) -> str:
+        return await run(robot.face.look, angle, done="Looking there")
+
+    @server.tool(description="Let the eyes wander naturally.")
+    async def look_around() -> str:
+        return await run(robot.face.look_around, done="Looking around")
+
+    if robot.config.enable_drive:
+        @server.tool(description="Drive briefly. speed: forward positive, percent. "
+                                 "steer: right positive, percent. seconds: duration.")
+        async def drive(speed: int, steer: int, seconds: float) -> str:
+            return await run(robot.drive.move, speed, steer, seconds, done="Movement finished")
+
+        @server.tool(description="Stop moving immediately.")
+        async def stop_driving() -> str:
+            return await run(robot.drive.stop, done="Stopped")
+
+    @server.tool(description="Which boards are configured.")
+    async def robot_status() -> str:
+        return str(robot.status())
+
+    return server
+
+
+def main() -> None:
+    config = Config.from_env()
+    if "--fake" in sys.argv:
+        from .fake import FakeBoard, fake_opener
+
+        config = dataclasses.replace(config, face_port="face", hand_port="hand", drive_port="drive")
+        robot = Robot(config, fake_opener({k: FakeBoard(k) for k in ("face", "hand", "drive")}))
+    else:
+        robot = Robot(config)
+    try:
+        build(robot).run()
+    finally:
+        robot.close()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,69 @@
+import threading
+import time
+import unittest
+
+from robot.config import Config
+from robot.fake import FakeBoard, fake_opener
+from robot.link import BoardError
+from robot.service import Robot
+
+
+class RobotTest(unittest.TestCase):
+    def setUp(self):
+        self.boards = {k: FakeBoard(k) for k in ("face", "hand", "drive")}
+        config = Config(face_port="face", hand_port="hand", drive_port="drive",
+                        max_drive_percent=40, max_drive_seconds=1.0)
+        self.robot = Robot(config, fake_opener(self.boards))
+
+    def test_face_skips_debug_lines_and_clamps(self):
+        self.assertEqual(self.robot.face.look(500), 130)
+        self.assertIn("EYE:MANUAL:130", self.boards["face"].received[0])
+
+    def test_unknown_gesture_is_not_sent(self):
+        with self.assertRaises(BoardError):
+            self.robot.hand.gesture("dance")
+        self.assertEqual(self.boards["hand"].received, [])
+
+    def test_unplugged_hand_leaves_face_working(self):
+        self.boards["hand"].broken = True
+        with self.assertRaises(BoardError):
+            self.robot.hand.gesture("peace")
+        self.robot.face.look(100)
+
+    def test_recovers_after_replug(self):
+        self.boards["hand"].broken = True
+        with self.assertRaises(BoardError):
+            self.robot.hand.gesture("peace")
+        self.boards["hand"].broken = False
+        self.robot.hand.gesture("peace")
+        self.assertEqual(self.boards["hand"].received, ["peace"])
+
+    def test_drive_is_limited_and_ends_with_stop(self):
+        self.robot.drive.move(100, -100, 0.1)
+        sent = self.boards["drive"].received
+        self.assertEqual(sent[:2], ["arm", "move 40,-40"])
+        self.assertEqual(sent[-1], "stop")
+
+    def test_stop_interrupts_a_move(self):
+        mover = threading.Thread(target=self.robot.drive.move, args=(20, 0, 1.0))
+        start = time.monotonic()
+        mover.start()
+        time.sleep(0.1)
+        self.robot.drive.stop()
+        mover.join()
+        self.assertLess(time.monotonic() - start, 0.8)
+
+    def test_emergency_stop_is_never_cleared(self):
+        self.boards["drive"].state = "estop"
+        with self.assertRaises(BoardError):
+            self.robot.drive.move(20, 0, 0.1)
+        self.assertNotIn("reset", self.boards["drive"].received)
+
+    def test_gesture_goes_through_face_without_hand_usb(self):
+        robot = Robot(Config(face_port="face"), fake_opener(self.boards))
+        robot.gesture("peace")
+        self.assertIn("HAND:PEACE", self.boards["face"].received[0])
+
+
+if __name__ == "__main__":
+    unittest.main()

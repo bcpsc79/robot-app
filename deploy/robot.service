@@ -1,0 +1,13 @@
+# Not installed. Later: copy to ~/.config/systemd/user/ and enable.
+[Unit]
+Description=Robot voice agent
+StartLimitIntervalSec=0
+
+[Service]
+WorkingDirectory=%h/robot-app
+ExecStart=/usr/bin/python3 -m agent.main
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
