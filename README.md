@@ -18,9 +18,9 @@ Voice-controlled robot: a Raspberry Pi 5 and three boards over USB serial.
 
 ## Voice chain
 Set in `.env`: `STT_PROVIDER`, `LLM_PROVIDER`, `TTS_PROVIDER` and their `_MODEL`,
-`TTS_VOICE` and `_OPTIONS`. Defaults in `.env.example` are Gemini for hearing and
-thinking and Cartesia for the voice. Any other Pipecat service works as
-`package.module:ClassName` with its key in `<STAGE>_API_KEY`.
+`_VOICE`, `_OPTIONS` and `_ARGS`. The default in `.env.example` is speech to
+speech with Gemini Live; separate stages are shown there too. Any other Pipecat
+service works as `package.module:ClassName` with its key in `<STAGE>_API_KEY`.
 
 ## Run
     python3 -m unittest discover -s test/unit -t . -v
@@ -29,7 +29,7 @@ thinking and Cartesia for the voice. Any other Pipecat service works as
     ./run.sh --fake                 # stand-in boards
 
 ## Not done yet
-- The agent has not been run with real API keys or on the Pi.
+- The agent has not been tried with a microphone, or on the Pi.
 - Firmware is unchanged: no board ID, no hand replies, WiFi still on.
 - Jaw movement with speech, face recognition.
 - Face following needs OpenCV (`sudo apt install python3-opencv`):

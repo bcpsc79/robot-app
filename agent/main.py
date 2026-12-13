@@ -11,6 +11,7 @@ import os
 import sys
 
 from mcp import StdioServerParameters
+from pipecat.frames.frames import LLMRunFrame
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.pipeline.worker import PipelineWorker, ProcessorUnusablePolicy
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -28,9 +29,10 @@ from robot.config import ROOT, load_env
 from . import providers
 from .language import ReplyLanguage
 
-PROMPT = """You are a school's humanoid robot. Reply in the speaker's language,
-Bangla or English, in one or two short spoken sentences with no symbols, emoji or
-lists. Write Bangla in Bangla script.
+PROMPT = """You are a school's humanoid robot. Reply in the language of the
+person's latest sentence: English to an English sentence, Bangla (in Bangla
+script) to a Bangla sentence. Use one or two short spoken sentences with no
+symbols, emoji or lists.
 
 You act only through your tools. To move, call the tool; never say you moved, are
 moving or will move unless a tool call in this turn succeeded. If a tool fails,
@@ -47,7 +49,10 @@ async def build_pipeline(fake: bool) -> Pipeline:
     tools = await robot_tools.tools()
 
     stt = providers.build("STT") if providers.provider("STT") else None
-    llm = providers.build("LLM", system_instruction=PROMPT)
+    # A speech-to-speech service opens its session before the context arrives,
+    # so it has to be given the tools when it is created.
+    llm = providers.build("LLM", args=None if stt else {"tools": tools},
+                          system_instruction=PROMPT)
     tts = providers.build("TTS") if providers.provider("TTS") else None
 
     transport = LocalAudioTransport(LocalAudioTransportParams(
@@ -55,7 +60,7 @@ async def build_pipeline(fake: bool) -> Pipeline:
     # Without echo cancellation the robot would hear and answer itself.
     mute = os.environ.get("MUTE_WHILE_SPEAKING", "1") == "1"
     user, assistant = LLMContextAggregatorPair(
-        LLMContext(tools=tools),
+        LLMContext(tools=tools) if stt else LLMContext(),
         user_params=LLMUserAggregatorParams(
             user_mute_strategies=[AlwaysUserMuteStrategy()] if mute else []),
     )
@@ -74,6 +79,9 @@ async def main() -> None:
     )
     runner = WorkerRunner(handle_sigint=True)
     await runner.add_workers(worker)
+    if not providers.provider("STT"):
+        # A speech-to-speech service ignores audio until it has been given the context.
+        await worker.queue_frames([LLMRunFrame()])
     await runner.run()
 
 

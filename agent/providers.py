@@ -6,6 +6,7 @@ For each stage (STT, LLM, TTS):
                       for any other Pipecat service
     <STAGE>_MODEL     model name; empty uses Pipecat's default
     <STAGE>_OPTIONS   JSON object of further settings for that service
+    <STAGE>_ARGS      JSON object of constructor arguments for that service
     <STAGE>_API_KEY   key; falls back to the provider's usual variable
     TTS_VOICE         voice name or ID
 
@@ -66,10 +67,11 @@ def resolve(stage: str) -> tuple[str, str]:
     return path, key
 
 
-def build(stage: str, **extra_settings):
+def build(stage: str, args: dict | None = None, **extra_settings):
     """Create the chosen service."""
     path, key = resolve(stage)
     module, _, class_name = path.partition(":")
     service = getattr(importlib.import_module(module), class_name)
     settings = {**extra_settings, **settings_from_env(stage)}
-    return service(api_key=key, settings=service.Settings(**settings))
+    args = {**(args or {}), **json.loads(os.environ.get(f"{stage}_ARGS") or "{}")}
+    return service(api_key=key, settings=service.Settings(**settings), **args)

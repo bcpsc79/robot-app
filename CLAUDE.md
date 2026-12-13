@@ -16,7 +16,7 @@ Background: https://github.com/bcpsc79/robot-docs
 - When testing hardware with someone watching, say each move, then do it.
 
 ## Architecture
-    mic/speaker -> agent/ (Pipecat: Gemini STT -> Gemini LLM -> Cartesia voice)
+    mic/speaker -> agent/ (Pipecat + Gemini Live)
                       | MCP over stdio
                    robot/  (one process owns all serial ports and the camera)
                       |-- face ESP32    eyes, jaw
@@ -33,7 +33,7 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 | Jaw | **Not moving**, although commands are accepted |
 | Face following | Works on the Pi. Direction and middle calibrated |
 | Drive board | Was disconnected. Never tested |
-| Voice agent | Starts with stand-in boards; **never run with real API keys** |
+| Voice agent | Real keys, test audio, stand-in boards: tools work in Bangla and English. **Not tried with a mic or on the Pi** |
 
 ## On the robot
 - Face board: `/dev/serial/by-id/usb-1a86_USB_Single_Serial_5AC9002383-if00`
@@ -69,17 +69,21 @@ using the webcam blocks face following.
 
 ## Next: voice agent
 Needs Python 3.11 or newer. Each stage is chosen in `.env` (`agent/providers.py`).
+Default is speech to speech with `gemini-4-live`; first sound about 1.5 to 2 s
+after speech ends, up to 6 s on the first turn.
 
 1. Restore `vendor/` if missing: clone each repo in `vendor.lock` at its commit.
 2. `./install.sh`. Installs into `deps/`. On Windows use Git Bash and
    `PYTHON="py -3.13"` for this and for `run.sh`. Not yet run on the Pi.
-3. Put `GOOGLE_API_KEY` and `CARTESIA_API_KEY` in `.env`. Never commit them.
+3. Put `GOOGLE_API_KEY` in `.env`. Never commit it. A `GOOGLE_API_KEY` already in
+   the shell overrides `.env` (the Windows laptop has an invalid one).
 4. `./run.sh --fake` first, then `./run.sh`.
-5. Check by ear: Bangla recognition and voice, delay, and that tools get called.
+5. Check by ear: Bangla voice, delay, and that the robot does not hear itself.
 
 The microphone is ignored while the robot speaks (`MUTE_WHILE_SPEAKING`), so it
-cannot be interrupted. Gemini's free tier lets Google use the conversations, and
-its terms should be checked for use with under-18s before students talk to it.
+cannot be interrupted. The Cartesia free credits are used up. Gemini's free tier
+lets Google use the conversations, and its terms should be checked for use with
+under-18s before students talk to it.
 
 ## Later
 - Update face and hand sketches: board ID, hand replies, hand over USB without
