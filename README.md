@@ -2,7 +2,7 @@
 
 Voice-controlled robot: a Raspberry Pi 5 and three boards over USB serial.
 
-    mic/speaker -> agent/ (Pipecat + Gemini Live)
+    mic/speaker -> agent/ (Pipecat: speech to text -> LLM -> voice)
                       | MCP
                    robot/  (owns all serial ports)
                       |-- face board   eyes, jaw
@@ -16,13 +16,20 @@ Voice-controlled robot: a Raspberry Pi 5 and three boards over USB serial.
 - `test/unit/` runs without hardware; `test/hardware/` talks to the real boards
 - `vendor/` upstream clones, not committed; commits listed in `vendor.lock`
 
+## Voice chain
+Set in `.env`: `STT_PROVIDER`, `LLM_PROVIDER`, `TTS_PROVIDER` and their `_MODEL`,
+`TTS_VOICE` and `_OPTIONS`. Defaults in `.env.example` are Gemini for hearing and
+thinking and Cartesia for the voice. Any other Pipecat service works as
+`package.module:ClassName` with its key in `<STAGE>_API_KEY`.
+
 ## Run
     python3 -m unittest discover -s test/unit -t . -v
-    cp .env.example .env            # then fill in
-    python3 -m agent.main --fake    # needs requirements.txt installed
+    ./install.sh                    # Python 3.11+, needs vendor/ clones
+    cp .env.example .env            # then add the API keys
+    ./run.sh --fake                 # stand-in boards
 
 ## Not done yet
-- Dependencies are not installed; the agent and tool server have never run.
+- The agent has not been run with real API keys or on the Pi.
 - Firmware is unchanged: no board ID, no hand replies, WiFi still on.
 - Jaw movement with speech, face recognition.
 - Face following needs OpenCV (`sudo apt install python3-opencv`):

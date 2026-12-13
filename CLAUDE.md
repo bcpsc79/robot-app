@@ -16,7 +16,7 @@ Background: https://github.com/bcpsc79/robot-docs
 - When testing hardware with someone watching, say each move, then do it.
 
 ## Architecture
-    mic/speaker -> agent/ (Pipecat + Gemini Live)
+    mic/speaker -> agent/ (Pipecat: Gemini STT -> Gemini LLM -> Cartesia voice)
                       | MCP over stdio
                    robot/  (one process owns all serial ports and the camera)
                       |-- face ESP32    eyes, jaw
@@ -33,7 +33,7 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 | Jaw | **Not moving**, although commands are accepted |
 | Face following | Works on the Pi. Direction and middle calibrated |
 | Drive board | Was disconnected. Never tested |
-| Voice agent | Written, **never run**. Dependencies not installed |
+| Voice agent | Starts with stand-in boards; **never run with real API keys** |
 
 ## On the robot
 - Face board: `/dev/serial/by-id/usb-1a86_USB_Single_Serial_5AC9002383-if00`
@@ -68,17 +68,18 @@ using the webcam blocks face following.
 7. `test/hardware/show.py` has never been run.
 
 ## Next: voice agent
-1. Restore `vendor/` (not committed): clone each repo in `vendor.lock` at its
-   commit.
-2. `./install.sh` (**untested**). Installs into `deps/`, not the system Python.
-3. Put `GOOGLE_API_KEY` in `.env`. Never commit it or paste it into chat.
-4. `./run.sh --fake` first (stand-in boards), then `./run.sh`.
-5. Probably needed: mute the mic while the robot speaks, so it does not hear
-   itself (see Pipecat's `user_mute_strategies`), and check the Gemini model
-   name in `.env.example`.
+Needs Python 3.11 or newer. Each stage is chosen in `.env` (`agent/providers.py`).
 
-Away from the Pi, steps 1 to 3 and `./run.sh --fake` should work on a laptop
-with a mic and speaker; install PortAudio first. `--fake` does not start the camera.
+1. Restore `vendor/` if missing: clone each repo in `vendor.lock` at its commit.
+2. `./install.sh`. Installs into `deps/`. On Windows use Git Bash and
+   `PYTHON="py -3.13"` for this and for `run.sh`. Not yet run on the Pi.
+3. Put `GOOGLE_API_KEY` and `CARTESIA_API_KEY` in `.env`. Never commit them.
+4. `./run.sh --fake` first, then `./run.sh`.
+5. Check by ear: Bangla recognition and voice, delay, and that tools get called.
+
+The microphone is ignored while the robot speaks (`MUTE_WHILE_SPEAKING`), so it
+cannot be interrupted. Gemini's free tier lets Google use the conversations, and
+its terms should be checked for use with under-18s before students talk to it.
 
 ## Later
 - Update face and hand sketches: board ID, hand replies, hand over USB without

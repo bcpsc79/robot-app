@@ -41,6 +41,10 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
         await asyncio.to_thread(tracker.stop)
         return await run(robot.face.look_around, done="Looking around")
 
+    @server.tool(description="Open the mouth: 0 is closed, 1 is fully open.")
+    async def jaw(openness: float) -> str:
+        return await run(robot.face.jaw, openness, done="Sent jaw position")
+
     @server.tool(description="Start or stop following the person in front with the eyes.")
     async def follow_faces(enabled: bool) -> str:
         try:

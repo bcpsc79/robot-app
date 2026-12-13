@@ -1,3 +1,3 @@
 # Installed into deps/ (no venv): ./install.sh
-./vendor/pipecat[google,local,mcp]
+./vendor/pipecat[cartesia,google,local,mcp]
 pyserial
