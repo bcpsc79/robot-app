@@ -28,10 +28,14 @@ service works as `package.module:ClassName` with its key in `<STAGE>_API_KEY`.
     cp .env.example .env            # then add the API keys
     ./run.sh --fake                 # stand-in boards
 
+## Face recognition
+Put photos in `faces/<Name>/*.jpg`, then check them with `python3 -m robot.faces`.
+The agent is told who is in front of the robot whenever that changes.
+
 ## Not done yet
 - The agent has not been tried with a microphone, or on the Pi.
 - Firmware is unchanged: no board ID, no hand replies, WiFi still on.
-- Jaw movement with speech, face recognition.
+- Jaw movement with speech.
 - Face following needs OpenCV (`sudo apt install python3-opencv`):
   `python3 -m robot.vision --show`
 - School knowledge tool.
