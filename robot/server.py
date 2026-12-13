@@ -5,14 +5,17 @@ Run by the agent over stdio. `--fake` uses stand-in boards.
 
 import asyncio
 import dataclasses
+import os
 import sys
 
 from mcp.server.mcpserver import MCPServer
 
+from . import school, web
 from .boards import GESTURES
 from .config import Config
 from .faces import photos
 from .link import BoardError
+from .remember import Refused
 from .service import Robot
 from .vision import FaceTracker, log
 
@@ -77,6 +80,48 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
         async def stop_driving() -> str:
             return await run(robot.drive.stop, done="Stopped")
 
+    if robot.config.allow_remember:
+        async def camera_job(job, *args) -> str:
+            try:
+                return await asyncio.wait_for(asyncio.to_thread(job, *args), TIME_LIMIT_SECONDS)
+            except TimeoutError:
+                return f"Failed: not finished within {TIME_LIMIT_SECONDS:g} seconds"
+            except (Refused, OSError) as error:
+                return f"Failed: {error}"
+
+        @server.tool(description="Remember the face of the person in front, to greet them by "
+                                 "name later. Never call it in the same turn as the request. "
+                                 "First ask a yes or no question that contains the name, such "
+                                 "as 'Your name is Rima, is that right?', and call only after "
+                                 "a clear yes; also ask them to stand close and look at you. "
+                                 "name: in the script of the language they speak, so Bangla "
+                                 "letters for a Bangla speaker; do not translate it. role: a "
+                                 "few words about who they are, if they said.")
+        async def remember_person(name: str, role: str = "") -> str:
+            return await camera_job(tracker.remember, name, role)
+
+        @server.tool(description="Forget a person that remember_person added, and delete "
+                                 "their photos. First say the name back and get a clear yes.")
+        async def forget_person(name: str) -> str:
+            return await camera_job(tracker.forget, name)
+
+    @server.tool(description="Search the school's records: staff, committee, contacts and "
+                             "the robot's team. query: a few words in English, such as a "
+                             "name or a job title.")
+    async def school_search(query: str) -> str:
+        return school.answer(query)
+
+    if os.environ.get("FIRECRAWL_API_KEY"):
+        @server.tool(description="Search the internet, for current events or facts you do not "
+                                 "know. Not for this school's people: use school_search. Never "
+                                 "put a visitor's name or private details in the query.")
+        async def web_search(query: str) -> str:
+            try:
+                return await asyncio.wait_for(asyncio.to_thread(web.search, query),
+                                              TIME_LIMIT_SECONDS)
+            except TimeoutError:
+                return f"Failed: not finished within {TIME_LIMIT_SECONDS:g} seconds"
+
     @server.tool(description="Which boards are configured.")
     async def robot_status() -> str:
         return str(robot.status())
@@ -95,7 +140,8 @@ def main() -> None:
         robot = Robot(config)
     tracker = FaceTracker(robot)
     tracker.following = config.follow_faces
-    if (config.follow_faces or photos()) and "--fake" not in sys.argv:
+    watching = config.follow_faces or config.allow_remember or photos()
+    if watching and "--fake" not in sys.argv:
         try:
             tracker.start()
         except Exception as error:  # the other tools must still work

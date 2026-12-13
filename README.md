@@ -33,10 +33,19 @@ Put photos in `faces/<Name>/*.jpg`, and what the robot should know about the per
 in `faces/<Name>/info.txt`. Check them with `python3 -m robot.faces`.
 The agent is told who is in front of the robot whenever that changes.
 
+With `ALLOW_REMEMBER=1` the robot can also learn a face when asked
+(`remember_person`) and forget those it learned that way (`forget_person`).
+
+## School records and web search
+    python3 -m robot.school --build     # needs gh; writes data/school.json
+    python3 -m robot.school principal   # try a search
+
+`data/` is not committed: copy `data/school.json` to the Pi by hand. With
+`FIRECRAWL_API_KEY` in `.env` the robot can also search the web.
+
 ## Not done yet
 - The agent has not been tried with a microphone, or on the Pi.
 - Firmware is unchanged: no board ID, no hand replies, WiFi still on.
 - Jaw movement with speech.
 - Face following needs OpenCV (`sudo apt install python3-opencv`):
   `python3 -m robot.vision --show`
-- School knowledge tool.

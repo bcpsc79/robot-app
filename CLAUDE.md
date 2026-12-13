@@ -33,6 +33,8 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 | Jaw | **Not moving**, although commands are accepted |
 | Face following | Works on the Pi. Direction and middle calibrated |
 | Face recognition | Tested with one photo fed as camera frames. **Not tried on the robot** |
+| Remember / forget a face | Unit tests, and real OpenCV with still photos on Windows. **Not tried on the robot** |
+| School and web search | Text test against Gemini Live. **Not tried by voice** |
 | Drive board | Was disconnected. Never tested |
 | Voice agent | Real keys, test audio, stand-in boards: tools work in Bangla and English. **Not tried with a mic or on the Pi** |
 
@@ -63,6 +65,10 @@ Photos go in `faces/<Name>/*.jpg` (not committed; copy to the Pi by hand).
 `agent/camera.py` sends the model a silent `[Camera]` note when they change.
 Accepted by `gemini-4-live` in a text test. `FACE_MATCH` sets strictness.
 `models/face_recognition_sface_2021dec.onnx` (37 MB) is needed.
+
+`ALLOW_REMEMBER=1` turns on `remember_person` / `forget_person` (off by default).
+`school_search` needs `data/school.json` (`python3 -m robot.school --build`, or
+copy it to the Pi). `web_search` needs `FIRECRAWL_API_KEY`.
 
 ## Known problems
 1. **Jaw.** Firmware uses GPIO19, 20 to 54 degrees. With servo power off, move
@@ -97,6 +103,6 @@ under-18s before students talk to it.
 ## Later
 - Update face and hand sketches: board ID, hand replies, hand over USB without
   WiFi, less debug output. Needs an Arduino upload tool.
-- Jaw movement following speech, school knowledge tool.
+- Jaw movement following speech.
 - Drive testing with the wheels off the ground.
 - Auto-start with `deploy/robot.service` (needs `PYTHONPATH` for `deps/`).

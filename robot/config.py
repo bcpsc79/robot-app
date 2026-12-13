@@ -31,6 +31,7 @@ class Config:
     eye_gain: float = 1.8
     camera_center: float = 0.26  # measured: where "straight ahead" is in the picture
     face_match: float = 0.363  # higher = fewer wrong names, more "unknown"
+    allow_remember: bool = False  # may visitors be added by voice?
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -49,4 +50,5 @@ class Config:
             eye_gain=float(env("EYE_GAIN", "1.8")),
             camera_center=float(env("CAMERA_CENTER", "0.26")),
             face_match=float(env("FACE_MATCH", "0.363")),
+            allow_remember=env("ALLOW_REMEMBER", "0") == "1",
         )

@@ -76,6 +76,15 @@ class Presence:
             elif track.votes.count("") == 3:
                 track.name = ""
 
+    def recheck(self, name=None):
+        """Decide again about everyone (or one name), after the known people changed."""
+        with self._lock:
+            for track in self._tracks:
+                if name is None or track.name == name:
+                    track.name = None
+                    track.votes.clear()
+                    track.checked_at = float("-inf")
+
     def names(self) -> list:
         """The known people in front now."""
         with self._lock:

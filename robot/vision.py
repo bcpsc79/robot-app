@@ -8,8 +8,9 @@ import sys
 import threading
 import time
 
+from . import remember
 from .config import ROOT, Config
-from .faces import FaceBank, photos, with_info
+from .faces import FACES, FaceBank, photos, with_info
 from .link import BoardError
 from .presence import Presence
 from .tracking import Follower
@@ -68,6 +69,8 @@ class Recogniser:
         self._stop = stop
         self._jobs = queue.Queue(maxsize=1)
         self.ready = threading.Event()  # set while there is nothing to do
+        self.loaded = threading.Event()  # set once the photos have been read
+        self.bank = self._bank
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
@@ -82,6 +85,7 @@ class Recogniser:
             log(f"face recognition unavailable: {error}")
             return
         log(f"recognising: {', '.join(sorted(set(self._bank.names))) or 'nobody'}")
+        self.loaded.set()
         self.ready.set()
         while not self._stop.is_set():
             try:
@@ -107,6 +111,9 @@ class FaceTracker:
         self.presence = Presence()
         self._stop = threading.Event()
         self._thread = None
+        self._recogniser = None
+        self._wanted = None  # a queue while someone is being remembered
+        self._enrolling = threading.Lock()
 
     @property
     def running(self):
@@ -118,6 +125,78 @@ class FaceTracker:
         # Names first: someone leaving in between then only drops their text.
         names = self.presence.names()
         return with_info(self.presence.describe(), names)
+
+    def remember(self, name, role="", folder=FACES, seconds=3.0, limit=6.0) -> str:
+        """Learn the person in front. Blocks; keep `limit` well under the tool's
+        time limit, or a save could happen after the tool reported failure."""
+        name, role = remember.clean_name(name), remember.clean_role(role)
+        recogniser = self._recogniser
+        if not self.running or recogniser is None:
+            raise remember.Refused("the camera is off")
+        if not recogniser.loaded.is_set():
+            raise remember.Refused("I am still waking up; try again shortly")
+        if not self._enrolling.acquire(blocking=False):
+            raise remember.Refused("I am already remembering someone")
+        try:
+            features, images = self._collect(recogniser.bank, seconds, limit)
+            if remember.check(name, features, recogniser.bank, folder):
+                return f"Already remembered {name}; nothing was changed"
+            remember.save(name, role, images, folder)
+            for feature in features:
+                recogniser.bank.add(name, feature)
+            self.presence.recheck()
+            return f"Remembered {name}"
+        finally:
+            self._wanted = None
+            self._enrolling.release()
+
+    def _collect(self, bank, seconds, limit):
+        """Features and JPEG crops of the nearest face, spread over `seconds`."""
+        frames = self._wanted = queue.Queue(maxsize=1)
+        gap = seconds / remember.SAMPLES
+        start = time.monotonic()
+        features, images, why, next_at = [], [], "the camera sent no picture", start
+        while len(features) < remember.SAMPLES:
+            left = start + limit - time.monotonic()
+            if left <= 0:
+                raise remember.Refused(why)
+            try:
+                frame, found = frames.get(timeout=left)
+            except queue.Empty:
+                continue
+            if time.monotonic() < next_at:
+                continue
+            index, problem = remember.main_face(found)
+            if index is None:
+                why = problem
+                continue
+            next_at = time.monotonic() + gap
+            why = "I did not get enough clear pictures"
+            features.append(bank.feature(frame, found[index]))
+            images.append(self._crop(frame, found[index]))
+        return features, images
+
+    def _crop(self, frame, face) -> bytes:
+        """The face with some margin, so that bystanders are not stored."""
+        import cv2
+
+        x, y, w, h = (int(v) for v in face[:4])
+        crop = frame[max(0, y - h // 2):y + h * 3 // 2, max(0, x - w // 2):x + w * 3 // 2]
+        ok, data = cv2.imencode(".jpg", crop)
+        if not ok:
+            raise remember.Refused("I could not save the picture")
+        return data.tobytes()
+
+    def forget(self, name, folder=FACES) -> str:
+        gone = remember.forget(name, folder)
+        recogniser = self._recogniser
+        if recogniser:
+            recogniser.bank.remove(gone)
+            for person, path in photos(folder):  # photos the team added stay known
+                if person == gone:
+                    log(f"{path} is kept; it will be known again after a restart")
+        self.presence.recheck(gone)
+        return f"Forgot {gone}"
 
     def start(self):
         """Watch in the background. Raises if OpenCV or the model is missing."""
@@ -157,11 +236,12 @@ class FaceTracker:
         config = self.robot.config
         follower = Follower(self._look, config.invert_eyes, config.eye_gain, config.camera_center)
         recogniser = None
-        if photos():
+        if photos() or config.allow_remember:
             try:
                 recogniser = Recogniser(self.presence, config.face_match, self._stop)
             except Exception as error:  # eyes must still follow
                 log(f"face recognition unavailable: {error}")
+        self._recogniser = recogniser
         frames = LatestFrame(lambda: self._open_camera(cv2), self._stop)
         count, since = 0, time.monotonic()
         try:
@@ -175,6 +255,12 @@ class FaceTracker:
                 found = [] if found is None else found
                 faces = [tuple(int(v * scale) for v in f[:4]) for f in found]
                 now = time.monotonic()
+                wanted = self._wanted
+                if wanted is not None and not wanted.full():
+                    rows = [f.copy() for f in found]
+                    for row in rows:
+                        row[:14] *= scale
+                    wanted.put((frame.copy(), rows))
                 if self.following:
                     follower.update(faces, frame.shape[1], now)
                 if recogniser:
@@ -200,6 +286,7 @@ class FaceTracker:
                         break
         finally:
             self._stop.set()
+            self._recogniser = None
             frames.join()
             if recogniser:
                 recogniser.join()

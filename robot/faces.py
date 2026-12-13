@@ -7,6 +7,8 @@ person is; the model reads it when it sees them.
     python3 -m robot.faces      # check that a face is found in every photo
 """
 
+import threading
+
 from .config import ROOT
 
 FACES = ROOT / "faces"
@@ -23,7 +25,8 @@ def photos(folder=FACES):
     if not folder.is_dir():
         return []
     return [(person.name, path)
-            for person in sorted(folder.iterdir()) if person.is_dir()
+            for person in sorted(folder.iterdir())
+            if person.is_dir() and not person.name.startswith(".")
             for path in sorted(person.iterdir()) if path.suffix.lower() in EXTENSIONS]
 
 
@@ -56,6 +59,8 @@ class FaceBank:
         self.threshold = threshold
         self.names = []
         self._features = []
+        # The model is not thread safe, and remembering runs beside recognising
+        self._lock = threading.Lock()
 
     def load(self, folder=FACES, log=print):
         cv2 = self._cv2
@@ -77,22 +82,34 @@ class FaceBank:
             self.add(name, self.feature(image, max(found, key=lambda f: f[2] * f[3])))
 
     def add(self, name, feature):
-        self.names.append(name)
-        self._features.append(feature)
+        with self._lock:
+            self.names.append(name)
+            self._features.append(feature)
+
+    def remove(self, name):
+        with self._lock:
+            keep = [i for i, known in enumerate(self.names) if known != name]
+            self.names = [self.names[i] for i in keep]
+            self._features = [self._features[i] for i in keep]
 
     def feature(self, image, face):
         """A unit vector describing a face. `face` is a full YuNet detection row."""
-        aligned = self._recogniser.alignCrop(image, face)
-        feature = self._recogniser.feature(aligned).ravel()
+        with self._lock:
+            aligned = self._recogniser.alignCrop(image, face)
+            feature = self._recogniser.feature(aligned).ravel()
         return feature / self._np.linalg.norm(feature)
 
     def match(self, feature) -> str:
         """The name of the closest photo, or "" if none is close enough."""
-        if not self.names:
-            return ""
-        scores = self._np.stack(self._features) @ feature  # cosine similarity
-        best = int(scores.argmax())
-        return self.names[best] if scores[best] >= self.threshold else ""
+        with self._lock:
+            if not self.names:
+                return ""
+            scores = self._np.stack(self._features) @ feature  # cosine similarity
+            best = int(scores.argmax())
+            return self.names[best] if scores[best] >= self.threshold else ""
+
+    def similar(self, a, b) -> bool:
+        return float(a @ b) >= self.threshold
 
 
 def main():

@@ -6,3 +6,5 @@ test/logs/
 deps/
 # Photos of real people
 faces/
+# School records (python3 -m robot.school --build)
+data/
