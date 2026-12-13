@@ -33,6 +33,7 @@ class Config:
     camera_center: float = 0.26  # measured: where "straight ahead" is in the picture
     face_match: float = 0.363  # higher = fewer wrong names, more "unknown"
     allow_remember: bool = False  # may visitors be added by voice?
+    allow_see: bool = False  # may a picture go to Google when someone asks?
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -53,4 +54,5 @@ class Config:
             camera_center=float(env("CAMERA_CENTER", "0.26")),
             face_match=float(env("FACE_MATCH", "0.363")),
             allow_remember=env("ALLOW_REMEMBER", "0") == "1",
+            allow_see=env("ALLOW_SEE", "0") == "1",
         )

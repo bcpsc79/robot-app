@@ -119,6 +119,7 @@ class FaceTracker:
         self.delivering = threading.Event()  # set once the camera sends pictures
         self._recogniser = None
         self._wanted = None  # a queue while someone is being remembered
+        self._latest = None  # (frame, when), for one picture on request
         self._enrolling = threading.Lock()
 
     @property
@@ -131,6 +132,16 @@ class FaceTracker:
         # Names first: someone leaving in between then only drops their text.
         names = self.presence.names()
         return with_info(self.presence.describe(), names)
+
+    def snapshot(self) -> bytes | None:
+        """The current picture as a JPEG, or None if the camera is not delivering."""
+        latest = self._latest
+        if not self.running or latest is None or time.monotonic() - latest[1] > 2:
+            return None
+        import cv2
+
+        ok, data = cv2.imencode(".jpg", latest[0], [cv2.IMWRITE_JPEG_QUALITY, 80])
+        return data.tobytes() if ok else None
 
     def remember(self, name, role="", folder=FACES, seconds=CAPTURE_SECONDS,
                  limit=CAPTURE_LIMIT) -> str:
@@ -304,6 +315,7 @@ class FaceTracker:
                 found = [] if found is None else found
                 faces = [tuple(int(v * scale) for v in f[:4]) for f in found]
                 now = time.monotonic()
+                self._latest = frame, now
                 wanted = self._wanted
                 if wanted is not None and not wanted.full():
                     rows = [f.copy() for f in found]

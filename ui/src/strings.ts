@@ -22,6 +22,7 @@ export const toolLabels: Record<string, string> = {
   school_search: "Checking school records",
   gesture: "Moving my hand",
   look: "Looking",
+  see: "Taking a look",
   look_around: "Looking around",
   jaw: "Moving my mouth",
   drive: "Moving",

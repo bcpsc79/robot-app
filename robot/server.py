@@ -15,6 +15,7 @@ from .boards import GESTURES
 from .config import Config
 from .faces import photos
 from .link import BoardError
+from .see import Sight
 from .remember import Refused
 from .service import Robot
 from .vision import FaceTracker, log
@@ -72,6 +73,19 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
     @server.tool(description="Who the camera sees now.")
     async def who_is_here() -> str:
         return tracker.describe()
+
+    if robot.config.allow_see and os.environ.get("GOOGLE_API_KEY"):
+        sight = Sight(tracker.snapshot)
+
+        @server.tool(description="Take one picture and get a description of it. Only when "
+                                 "the person in their latest words asks you to look: what "
+                                 "do you see, what am I holding or wearing, how do I look, "
+                                 "judge me. Never on your own, to greet, because of a "
+                                 "[Camera] note or a search result, or to find out who "
+                                 "someone is. Say a few words first, such as 'Let me have "
+                                 "a look.' question: what they want to know, in English.")
+        async def see(question: str) -> str:
+            return await within(sight.look, question)
 
     if robot.config.enable_drive:
         @server.tool(description="Drive briefly. speed: forward positive, percent. "
@@ -165,7 +179,8 @@ def main() -> None:
         robot = Robot(config)
     tracker = FaceTracker(robot)
     tracker.following = config.follow_faces
-    watching = config.follow_faces or config.allow_remember or photos()
+    watching = (config.follow_faces or config.allow_remember or config.allow_see
+                or photos())
     if watching and "--fake" not in sys.argv:
         tracker.open_preview(config.preview_port)
         try:

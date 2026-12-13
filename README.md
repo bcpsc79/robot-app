@@ -81,6 +81,13 @@ With `ALLOW_REMEMBER=1` the robot can also learn a face when asked
 learned that way (`forget_person`). `show_name` puts a name on the chest screen
 to check its spelling first. Saving takes about 10 seconds.
 
+## What do you see?
+With `ALLOW_SEE=1` people can ask the robot to look: "what am I holding?", "how do
+I look?". Only then is one camera picture sent to Google (`robot/see.py`); it is
+not saved on the robot. Gemini's free tier lets Google use what is sent.
+
+    python3 -m robot.see photo.jpg "what is this?"
+
 ## School records and web search
     python3 -m robot.school --build     # needs gh; writes data/school.json
     python3 -m robot.school principal   # try a search
