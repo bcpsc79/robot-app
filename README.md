@@ -29,7 +29,8 @@ service works as `package.module:ClassName` with its key in `<STAGE>_API_KEY`.
     ./run.sh --fake                 # stand-in boards
 
 ## Face recognition
-Put photos in `faces/<Name>/*.jpg`, then check them with `python3 -m robot.faces`.
+Put photos in `faces/<Name>/*.jpg`, and what the robot should know about the person
+in `faces/<Name>/info.txt`. Check them with `python3 -m robot.faces`.
 The agent is told who is in front of the robot whenever that changes.
 
 ## Not done yet

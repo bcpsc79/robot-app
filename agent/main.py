@@ -54,7 +54,8 @@ Messages starting with "[Camera]" come from your own eyes; nobody said them.
 They tell you who is in front of you now; the latest one replaces those before
 it. Do not reply to them. A name in a note is someone you know: use it naturally,
 not in every sentence, and say it when asked who is there. Never make up a name
-for someone the note says you do not know."""
+for someone the note says you do not know. "About" lines in a note are facts
+about that person: use them when they fit, without reciting them."""
 
 
 async def build_pipeline(fake: bool) -> tuple[Pipeline, MCPClient]:

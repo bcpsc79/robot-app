@@ -1,6 +1,9 @@
+import tempfile
 import unittest
+from pathlib import Path
 
 from agent.camera import Changes
+from robot.faces import with_info
 from robot.presence import Presence
 
 
@@ -51,6 +54,18 @@ class PresenceTest(unittest.TestCase):
             p.record(tracks[1], "Ruhan")
         self.assertIsNone(p.due(tracks, 1.0))
         self.assertEqual(p.due(tracks, 3.0), 1)
+
+
+class InfoTest(unittest.TestCase):
+    def test_text_files_are_added_for_those_present(self):
+        with tempfile.TemporaryDirectory() as folder:
+            folder = Path(folder)
+            (folder / "Ruhan").mkdir()
+            (folder / "Ruhan" / "info.txt").write_text("Class 10.\nBuilds robots. রোবট",
+                                                       encoding="utf-8-sig")
+            (folder / "Other").mkdir()
+            self.assertEqual(with_info("seen", ["Other", "Ruhan"], folder),
+                             "seen\nAbout Ruhan: Class 10. Builds robots. রোবট")
 
 
 class ChangesTest(unittest.TestCase):

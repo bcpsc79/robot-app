@@ -9,7 +9,7 @@ import threading
 import time
 
 from .config import ROOT, Config
-from .faces import FaceBank, photos
+from .faces import FaceBank, photos, with_info
 from .link import BoardError
 from .presence import Presence
 from .tracking import Follower
@@ -113,7 +113,11 @@ class FaceTracker:
         return bool(self._thread and self._thread.is_alive())
 
     def describe(self) -> str:
-        return self.presence.describe() if self.running else "The camera is off."
+        if not self.running:
+            return "The camera is off."
+        # Names first: someone leaving in between then only drops their text.
+        names = self.presence.names()
+        return with_info(self.presence.describe(), names)
 
     def start(self):
         """Watch in the background. Raises if OpenCV or the model is missing."""

@@ -1,7 +1,8 @@
 """Matching faces against photos of known people, using OpenCV's SFace.
 
 Photos go in faces/<Name>/*.jpg (not committed). Several per person, taken with
-the robot's camera if possible, work best.
+the robot's camera if possible, work best. A .txt file beside them says who the
+person is; the model reads it when it sees them.
 
     python3 -m robot.faces      # check that a face is found in every photo
 """
@@ -14,6 +15,7 @@ RECOGNISER = ROOT / "models" / "face_recognition_sface_2021dec.onnx"
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 MATCH = 0.363  # OpenCV's recommended cosine threshold for SFace
 LARGEST_SIDE = 640  # photos are shrunk to this; YuNet misses very large faces
+LONGEST_INFO = 1000  # characters per person, so one file cannot fill the context
 
 
 def photos(folder=FACES):
@@ -23,6 +25,23 @@ def photos(folder=FACES):
     return [(person.name, path)
             for person in sorted(folder.iterdir()) if person.is_dir()
             for path in sorted(person.iterdir()) if path.suffix.lower() in EXTENSIONS]
+
+
+def info(name, folder=FACES) -> str:
+    """What the .txt files in a person's folder say, as one line."""
+    texts = []
+    for path in sorted((folder / name).glob("*.txt")):
+        try:  # utf-8-sig: Notepad may start the file with a byte order mark
+            texts.append(path.read_text(encoding="utf-8-sig", errors="replace"))
+        except OSError:
+            pass  # a bad file must not stop the robot naming the person
+    return " ".join(" ".join(texts).split())[:LONGEST_INFO]
+
+
+def with_info(report, names, folder=FACES) -> str:
+    """The camera's report, followed by what is known about those in it."""
+    about = [(name, info(name, folder)) for name in names]
+    return "\n".join([report] + [f"About {name}: {text}" for name, text in about if text])
 
 
 class FaceBank:
@@ -80,6 +99,8 @@ def main():
     bank = FaceBank()
     bank.load()
     total = len(photos())
+    for name in sorted(set(bank.names)):
+        print(f"{name}: {info(name) or '(no .txt file)'}")
     print(f"{len(bank.names)} of {total} photos usable; "
           f"people: {', '.join(sorted(set(bank.names))) or 'none'}")
 

@@ -76,6 +76,11 @@ class Presence:
             elif track.votes.count("") == 3:
                 track.name = ""
 
+    def names(self) -> list:
+        """The known people in front now."""
+        with self._lock:
+            return sorted({t.name for t in self._tracks if t.name})
+
     def describe(self) -> str:
         with self._lock:
             # Nearest (widest) first, so the order only changes when people move.

@@ -58,6 +58,7 @@ using the webcam blocks face following.
 
 ## Face recognition
 Photos go in `faces/<Name>/*.jpg` (not committed; copy to the Pi by hand).
+`faces/<Name>/*.txt` is sent to the model with the name.
 `python3 -m robot.faces` checks them. `robot.server` names people, and
 `agent/camera.py` sends the model a silent `[Camera]` note when they change.
 Accepted by `gemini-4-live` in a text test. `FACE_MATCH` sets strictness.
