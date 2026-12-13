@@ -1,7 +1,7 @@
 """Learning a new face from the camera, and forgetting it again.
 
-Used by the remember_person and forget_person tools (ALLOW_REMEMBER=1). No
-camera code here: the caller passes what the camera saw, so it can be tested
+Used by the remember_person, rename_person and forget_person tools
+(ALLOW_REMEMBER=1). No camera code here: the caller passes what the camera saw, so it can be tested
 without OpenCV.
 """
 
@@ -116,14 +116,43 @@ def save(name, role, images, folder=FACES):
         shutil.rmtree(partial, ignore_errors=True)
 
 
-def forget(name, folder=FACES) -> str:
-    """Delete what save() wrote. Returns the folder's name."""
+def added_by_voice(name, folder, verb):
+    """The folder of someone save() added. The team's people are left alone."""
     target = folder_of(clean_name(name), folder)
     if not target:
         raise Refused(f"I do not have anyone called {name}")
+    if not (target / MARKER).is_file():
+        raise Refused(f"{target.name} was added by the team, so I cannot {verb} them")
+    return target
+
+
+def rename(name, new_name, role="", folder=FACES) -> tuple[str, str]:
+    """Give someone added by voice another name, and a new role if one is given.
+
+    Returns the old and new folder names.
+    """
+    target = added_by_voice(name, folder, "rename")
+    old, new_name = target.name, clean_name(new_name or target.name)
+    other = folder_of(new_name, folder)
+    if other and other != target:
+        raise Refused(f"I already have someone called {new_name}")
+    if new_name != old:
+        target = target.rename(folder / new_name)
+    if role := clean_role(role):
+        marker, info = target / MARKER, target / "info.txt"
+        files = marker.read_text(encoding="utf-8").splitlines()
+        if info.exists() and info.name not in files:
+            raise Refused("the team wrote their details, so I cannot change them")
+        info.write_text(role + "\n", encoding="utf-8")
+        if info.name not in files:
+            marker.write_text("\n".join([*files, info.name]), encoding="utf-8")
+    return old, new_name
+
+
+def forget(name, folder=FACES) -> str:
+    """Delete what save() wrote. Returns the folder's name."""
+    target = added_by_voice(name, folder, "forget")
     marker = target / MARKER
-    if not marker.is_file():
-        raise Refused(f"{target.name} was added by the team, so I cannot forget them")
     for file in marker.read_text(encoding="utf-8").splitlines():
         (target / file).unlink(missing_ok=True)
     marker.unlink()

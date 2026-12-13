@@ -9,3 +9,9 @@ SETUPTOOLS_SCM_PRETEND_VERSION=1.18.0 ${PYTHON:-python3} -m pip install --break-
 # have. It runs on onnxruntime here.
 ${PYTHON:-python3} -m pip install --break-system-packages \
     --upgrade --retries 10 --timeout 60 --target deps --no-deps openwakeword==0.6.0
+# The chest screen. Needs Node.js 22 or newer.
+if command -v npm >/dev/null; then
+    (cd ui && npm ci && npm run build)
+else
+    echo "npm not found: the chest screen is not built"
+fi

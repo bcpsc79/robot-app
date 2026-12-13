@@ -32,6 +32,7 @@ from robot.config import ROOT, load_env
 from . import providers
 from .camera import watch
 from .language import ReplyLanguage
+from .screen import Screen
 
 PROMPT = """You are BCPSC Robot, the humanoid robot of BCPSC in Bogura, built
 by its students. Your story, to tell in your own words when someone asks about you
@@ -100,7 +101,8 @@ def system_prompt(sleeping: bool = False) -> str:
 
 
 async def build_pipeline(fake: bool):
-    """The pipeline, the robot's tools and the sleep gate (None if sleep is off)."""
+    """The pipeline, the robot's tools, the sleep gate (None if sleep is off) and
+    the audio output."""
     server_args = ["-m", "robot.server"] + (["--fake"] if fake else [])
     robot_tools = MCPClient(server_params=StdioServerParameters(
         command=sys.executable, args=server_args, cwd=str(ROOT), env=dict(os.environ)))
@@ -153,16 +155,24 @@ async def build_pipeline(fake: bool):
 
         llm.register_function("go_to_sleep", go_to_sleep)
 
+    output = transport.output()
     stages = [transport.input(), gate, stt, user, llm,
-              ReplyLanguage() if tts else None, tts, transport.output(), assistant]
-    return Pipeline([stage for stage in stages if stage]), robot_tools, gate
+              ReplyLanguage() if tts else None, tts, output, assistant]
+    return Pipeline([stage for stage in stages if stage]), robot_tools, gate, output
 
 
 async def main() -> None:
     load_env()
-    pipeline, robot_tools, gate = await build_pipeline("--fake" in sys.argv)
+    pipeline, robot_tools, gate, output = await build_pipeline("--fake" in sys.argv)
+    screen = Screen(on_wake=gate.sleeper.wake_now if gate else lambda: None)
+    screen.output = output
+    if gate:
+        screen.set_sleep(gate.sleeper.state)
+        gate.sleeper.on_change = screen.set_sleep
+        gate.sleeper.on_offline = screen.offline
     worker = PipelineWorker(
         pipeline,
+        observers=[screen],
         idle_timeout_secs=None,  # a robot waits as long as it takes
         processor_unusable_policy=ProcessorUnusablePolicy.END,  # exit; systemd restarts
     )
@@ -173,10 +183,13 @@ async def main() -> None:
         await worker.queue_frames([LLMRunFrame()])
     awake = (lambda: gate.sleeper.awake) if gate else (lambda: True)
     camera = asyncio.create_task(watch(robot_tools, worker, awake))
+    display = asyncio.create_task(screen.run())
     try:
         await runner.run()
     finally:
         camera.cancel()
+        display.cancel()
+        await asyncio.gather(display, return_exceptions=True)
 
 
 if __name__ == "__main__":

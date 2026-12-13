@@ -37,6 +37,7 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 | School and web search | Text test against Gemini Live. **Not tried by voice** |
 | Weather and news | Real APIs, and by text against Gemini Live in Bangla and English. **Not tried by voice** |
 | Sleep mode, "Hey Robot" | Unit tests only. **No `models/hey_robot.onnx` yet; not run against Gemini, a mic or the Pi** |
+| Chest screen (`ui/`) | Run on Windows with a real Pipecat pipeline, made-up speech and camera picture. **Not tried with Gemini, on the Pi or on the 5 inch display** |
 | Drive board | Was disconnected. Never tested |
 | Voice agent | Real keys, test audio, stand-in boards: tools work in Bangla and English. **Not tried with a mic or on the Pi** |
 
@@ -69,6 +70,13 @@ wake is a new conversation. Wake word: openWakeWord on onnxruntime
 `python3 -m test.hardware.wake`. Vosk is the backup if it works badly. No noise
 cleaning yet: add it only if real tests show a need.
 
+## Chest screen
+See README. `agent/screen.py` (hub and launcher), `agent/screen_state.py`,
+`robot/preview.py` (camera, port 8766), `ui/` (Electron). The sleep screen only
+shows with `SLEEP_MODE=1`. To check on the Pi: Node.js version, Electron starts,
+CPU with voice and camera together, and whether plugging in the HDMI screen moves
+the sound output. `deploy/robot.service` does not yet wait for the desktop.
+
 ## Face recognition
 Photos go in `faces/<Name>/*.jpg` (not committed; copy to the Pi by hand).
 `faces/<Name>/*.txt` is sent to the model with the name.
@@ -77,7 +85,8 @@ Photos go in `faces/<Name>/*.jpg` (not committed; copy to the Pi by hand).
 Accepted by `gemini-4-live` in a text test. `FACE_MATCH` sets strictness.
 `models/face_recognition_sface_2021dec.onnx` (37 MB) is needed.
 
-`ALLOW_REMEMBER=1` turns on `remember_person` / `forget_person` (off by default).
+`ALLOW_REMEMBER=1` turns on `remember_person` / `rename_person` / `forget_person`
+(off by default), and `show_name` when `SCREEN=1`.
 `school_search` needs `data/school.json` (`python3 -m robot.school --build`, or
 copy it to the Pi). `web_search` needs `FIRECRAWL_API_KEY`.
 `get_weather` needs `OPENWEATHERMAP_API_KEY` (no place = Bogura). `get_news` needs

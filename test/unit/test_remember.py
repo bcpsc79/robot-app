@@ -26,6 +26,9 @@ class FakeBank:
     def add(self, name, feature):
         self.known[feature] = name
 
+    def rename(self, old, new):
+        self.known = {f: new if n == old else n for f, n in self.known.items()}
+
     def remove(self, name):
         self.known = {f: n for f, n in self.known.items() if n != name}
 
@@ -125,6 +128,24 @@ class RememberTest(unittest.TestCase):
         with mock.patch("robot.vision.log"):
             self.tracker.forget("Rahim", self.folder)
         self.assertEqual([p.name for _, p in photos(self.folder)], ["team.jpg"])
+
+    def test_rename_those_added_by_voice(self):
+        self.remember("Rima")
+        self.assertEqual(self.tracker.rename("rima", "Reema", "a guest", self.folder),
+                         "Renamed Rima to Reema")
+        self.assertEqual(self.bank.match("a"), "Reema")
+        self.assertEqual([name for name, _ in photos(self.folder)][0], "Reema")
+        self.assertEqual((self.folder / "Reema" / "info.txt").read_text().strip(), "a guest")
+        self.tracker.forget("Reema", self.folder)  # its details go too
+        self.assertFalse((self.folder / "Reema").exists())
+
+    def test_rename_never_takes_another_name_or_a_team_person(self):
+        self.remember("Rima")
+        (self.folder / "Masud").mkdir()
+        with self.assertRaisesRegex(remember.Refused, "already have"):
+            self.tracker.rename("Rima", "masud", folder=self.folder)
+        with self.assertRaisesRegex(remember.Refused, "by the team"):
+            self.tracker.rename("Masud", "Someone", folder=self.folder)
 
     def test_off_by_default(self):
         self.assertFalse(Config().allow_remember)

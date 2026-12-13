@@ -28,6 +28,28 @@ service works as `package.module:ClassName` with its key in `<STAGE>_API_KEY`.
     cp .env.example .env            # then add the API keys
     ./run.sh --fake                 # stand-in boards
 
+## Chest screen
+`ui/` is an Electron app (React, Tailwind, ElevenLabs UI) for the 5 inch 800x480
+HDMI screen. `agent/screen.py` tells it what the robot is doing over a local
+WebSocket; `robot/preview.py` gives it the camera. It never opens the microphone
+or camera itself. Needs Node.js 22 or newer.
+
+    cd ui && npm ci && npm run build    # once, and after changing the screen
+    npm run demo                        # no robot needed; keys 1 to 9 and 0 pick a screen
+    npm run check                       # contrast of the theme colours
+
+To see face saving with a real camera (after the build), from the top folder:
+
+    PYTHONPATH=deps python3 -m test.hardware.screen
+    $env:PYTHONPATH="deps"; py -3.13 -m test.hardware.screen      # PowerShell
+
+With `SCREEN=1` `./run.sh` opens it. On Linux it is fullscreen and locked
+(`Ctrl+Q` closes, `F11` leaves fullscreen); set `SCREEN_KIOSK` to force either.
+Colours, type and size: `ui/src/theme.css`. Words: `ui/src/strings.ts`. Timings:
+`ui/src/config.ts`. `ui/src/components/ui/` is copied unchanged from
+github.com/elevenlabs/ui (commit ab51fc7, MIT); do not edit it. Animations are
+from LottieFiles; sources and licence: `ui/src/assets/animations/LICENSE.md`.
+
 ## Sleep mode
 Off until `models/hey_robot.onnx` exists (not committed yet); then set
 `SLEEP_MODE=1`. The robot starts asleep: the microphone goes only to the wake word, on the Pi,
@@ -55,7 +77,9 @@ in `faces/<Name>/info.txt`. Check them with `python3 -m robot.faces`.
 The agent is told who is in front of the robot whenever that changes.
 
 With `ALLOW_REMEMBER=1` the robot can also learn a face when asked
-(`remember_person`) and forget those it learned that way (`forget_person`).
+(`remember_person`), correct the name (`rename_person`) and forget those it
+learned that way (`forget_person`). `show_name` puts a name on the chest screen
+to check its spelling first. Saving takes about 10 seconds.
 
 ## School records and web search
     python3 -m robot.school --build     # needs gh; writes data/school.json

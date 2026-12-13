@@ -86,6 +86,10 @@ class FaceBank:
             self.names.append(name)
             self._features.append(feature)
 
+    def rename(self, old, new):
+        with self._lock:
+            self.names = [new if known == old else known for known in self.names]
+
     def remove(self, name):
         with self._lock:
             keep = [i for i, known in enumerate(self.names) if known != name]

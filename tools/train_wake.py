@@ -12,6 +12,7 @@ Everything made is kept in WORK_DIR, so a second run is quicker.
 """
 
 import io
+import os
 import sys
 import wave
 from pathlib import Path
@@ -128,7 +129,12 @@ def place(clip: np.ndarray, voices: list, snr: tuple | None = (0, 30), lead: int
 
 
 def embed(features: AudioFeatures, windows: list) -> np.ndarray:
-    return features.embed_clips(np.stack(windows), batch_size=256).astype(np.float32)
+    done = []
+    for start in range(0, len(windows), 2048):
+        done.append(features.embed_clips(np.stack(windows[start:start + 2048]), batch_size=256,
+                                         ncpu=os.cpu_count()).astype(np.float32))
+        print(f"features: {min(start + 2048, len(windows))}/{len(windows)}", flush=True)
+    return np.concatenate(done)
 
 
 def train(positive: np.ndarray, negative: np.ndarray, background: np.ndarray) -> torch.nn.Module:
@@ -202,24 +208,33 @@ def main() -> None:
     # --- How good is it? Voices the training never heard, and real audio. ---
     real = np.load(work / "data" / "val.npy")
     hours = len(real) * 0.08 / 3600
-    tested = clips(work, "test_wake", "en_GB-vctk-medium", WAKE, 500)
-    others = clips(work, "test_other", "en_GB-vctk-medium", NOT_WAKE, 500)
+    tested = clips(work, "test_wake", "en_GB-vctk-medium", WAKE, 200)
+    others = clips(work, "test_other", "en_GB-vctk-medium", NOT_WAKE, 200)
 
-    def heard(detector, clip, snr):
+    detector = WakeWord(0.5, str(out))
+
+    def best(clip, snr) -> float:
+        """The highest score while the clip plays."""
         detector.reset()
         audio = place(clip, others, snr, lead=RATE // 2).tobytes() + bytes(RATE)  # 0.5 s after
-        return any([detector.heard(audio[i:i + 640]) for i in range(0, len(audio), 640)])
+        top = 0.0
+        for i in range(0, len(audio), 2560):
+            detector.heard(audio[i:i + 2560])
+            top = max(top, detector.score)
+        return top
+
+    spoken_scores = [np.array([best(c, snr) for c in tested])
+                     for snr in (None, (20, 20), (10, 10), (0, 0))]
+    close_scores = np.array([best(c, (20, 20)) for c in others])
 
     print(f"\nsensitivity threshold | false wakes in {hours:.1f} h real audio | close words "
-          "that woke it | missed: quiet, 20 dB, 10 dB, 0 dB")
-    for sensitivity in (0.2, 0.35, 0.5, 0.65, 0.8):
-        detector = WakeWord(sensitivity, str(out))
-        missed = [sum(not heard(detector, c, snr) for c in tested)
-                  for snr in (None, (20, 20), (10, 10), (0, 0))]
-        close = sum(heard(detector, c, (20, 20)) for c in others)
-        print(f"{sensitivity:.2f} {detector.threshold:.2f} | "
-              f"{false_wakes(model, real, detector.threshold)} | {close}/{len(others)} | "
-              + ", ".join(f"{m}/{len(tested)}" for m in missed), flush=True)
+          "that woke it | missed: no noise, 20 dB, 10 dB, 0 dB")
+    for sensitivity in (0.05, 0.2, 0.35, 0.5, 0.65, 0.8):
+        threshold = 1.0 - sensitivity
+        print(f"{sensitivity:.2f} {threshold:.2f} | {false_wakes(model, real, threshold)} | "
+              f"{(close_scores >= threshold).sum()}/{len(others)} | "
+              + ", ".join(f"{(x < threshold).sum()}/{len(tested)}" for x in spoken_scores),
+              flush=True)
 
 
 if __name__ == "__main__":

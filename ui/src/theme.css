@@ -1,0 +1,75 @@
+/* The one place for colour, type and size. Components only use these names.
+   Dark only, for a small screen on the robot's chest, seen standing 1 to 2 m
+   away. `npm run check` measures the contrast of every pair. */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/anek-bangla";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Every rem in every component grows with this: 24px suits 5 inch at 187 ppi */
+  font-size: 24px;
+  --radius: 0.625rem;
+
+  --background: #0f1216;
+  --foreground: #e8eaed;
+  --card: #1a1f26;
+  --card-foreground: #e8eaed;
+  --muted: #1a1f26;
+  --muted-foreground: #b4bcc8;
+  --secondary: #262d37;
+  --secondary-foreground: #e8eaed;
+  /* Blue and orange stay apart for colour blind eyes */
+  --primary: #4cc2ff;
+  --primary-foreground: #06131c;
+  --destructive: #ff8a5c;
+  --accent: #262d37;
+  --accent-foreground: #e8eaed;
+  /* Solid, not a faint white: it is the colour of the resting bars */
+  --border: #6b7686;
+  --input: #6b7686;
+  --ring: #4cc2ff;
+}
+
+@theme inline {
+  --font-sans: "Geist Variable", "Anek Bangla Variable", sans-serif;
+  --tracking-tight: 0em; /* no adjusted letter spacing anywhere */
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: none; /* touch and auto scroll only, no bars */
+  }
+  body {
+    @apply bg-background text-foreground h-screen overflow-hidden font-sans antialiased select-none;
+  }
+  #root {
+    @apply h-full;
+  }
+  html[data-kiosk] * {
+    cursor: none;
+  }
+}

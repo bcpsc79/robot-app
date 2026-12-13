@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 test/logs/
 deps/
+ui/node_modules/
+ui/dist/
 # Photos of real people
 faces/
 # School records (python3 -m robot.school --build)

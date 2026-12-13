@@ -28,11 +28,27 @@ class Sleeper:
         self.wake_word, self.talking, self.brain = wake_word, talking, brain
         self.send, self.greet = send, greet
         self.timeout, self.clock, self.start_task, self.log = timeout, clock, start_task, log
-        self.state = ASLEEP
+        self.on_change = lambda state: None  # for the screen
+        self.on_offline = lambda: None
+        self._state = ASLEEP
         self.bot_speaking = False
         self.tools: set[str] = set()  # ids of the tools now running
         self._before = deque()        # the last KEEP_SECONDS of audio
         self._before_bytes = 0
+
+    @property
+    def state(self) -> str:
+        return self._state
+
+    @state.setter
+    def state(self, value: str) -> None:
+        self._state = value
+        self.on_change(value)
+
+    def wake_now(self) -> None:
+        """Wake without the wake word: someone touched the screen."""
+        if self.state == ASLEEP:
+            self._start_waking()
 
     @property
     def awake(self) -> bool:
@@ -75,6 +91,7 @@ class Sleeper:
             return
         if not self._connecting.result():
             self.log("could not connect, asleep again")
+            self.on_offline()
             await self._sleep()
         elif since >= GREET_AFTER:
             await self._wake()
@@ -95,6 +112,7 @@ class Sleeper:
         now = self.clock()
         if self.brain.lost:
             self.log("connection lost, asleep")
+            self.on_offline()
             await self._sleep()
             return
         if now < self._deaf_until:

@@ -21,47 +21,43 @@ from .vision import FaceTracker, log
 
 # Longest a tool may take. Covers the 7 s a board needs when its port first opens.
 TIME_LIMIT_SECONDS = 10.0
+# Learning a face: the countdown and the pictures, with room to save them
+REMEMBER_LIMIT_SECONDS = 20.0
 
 
 def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
     # WARNING: the agent asks who is here every second
     server = MCPServer("robot", log_level="WARNING")
 
-    async def run(action, *args, done: str) -> str:
-        """Answer only when the action has ended. Report failures to the model
-        as text, so it can say what is wrong."""
+    async def within(job, *args, done: str = "", limit: float = TIME_LIMIT_SECONDS) -> str:
+        """Run a blocking job off the loop and answer only when it has ended, with
+        `done` or else what it returned. Failures go to the model as text, so it
+        can say what is wrong."""
         try:
-            await asyncio.wait_for(asyncio.to_thread(action, *args), TIME_LIMIT_SECONDS)
+            result = await asyncio.wait_for(asyncio.to_thread(job, *args), limit)
         except TimeoutError:
-            return f"Failed: not finished within {TIME_LIMIT_SECONDS:g} seconds"
-        except BoardError as error:
+            return f"Failed: not finished within {limit:g} seconds"
+        except (BoardError, Refused, OSError) as error:
             return f"Failed: {error}"
-        return done
-
-    async def fetch(job, *args) -> str:
-        """A slow lookup, off the loop, with the same time limit."""
-        try:
-            return await asyncio.wait_for(asyncio.to_thread(job, *args), TIME_LIMIT_SECONDS)
-        except TimeoutError:
-            return f"Failed: not finished within {TIME_LIMIT_SECONDS:g} seconds"
+        return done or result
 
     @server.tool(description=f"Make a hand gesture. One of: {', '.join(GESTURES)}.")
     async def gesture(name: str) -> str:
-        return await run(robot.gesture, name, done=f"Sent {name}")
+        return await within(robot.gesture, name, done=f"Sent {name}")
 
     @server.tool(description="Turn the eyes. 60 is right, 100 is straight ahead, 130 is left.")
     async def look(angle: int) -> str:
         tracker.following = False
-        return await run(robot.face.look, angle, done="Looking there")
+        return await within(robot.face.look, angle, done="Looking there")
 
     @server.tool(description="Let the eyes wander naturally.")
     async def look_around() -> str:
         tracker.following = False
-        return await run(robot.face.look_around, done="Looking around")
+        return await within(robot.face.look_around, done="Looking around")
 
     @server.tool(description="Open the mouth: 0 is closed, 1 is fully open.")
     async def jaw(openness: float) -> str:
-        return await run(robot.face.jaw, openness, done="Sent jaw position")
+        return await within(robot.face.jaw, openness, done="Sent jaw position")
 
     @server.tool(description="Start or stop following the person in front with the eyes.")
     async def follow_faces(enabled: bool) -> str:
@@ -81,36 +77,45 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
         @server.tool(description="Drive briefly. speed: forward positive, percent. "
                                  "steer: right positive, percent. seconds: duration.")
         async def drive(speed: int, steer: int, seconds: float) -> str:
-            return await run(robot.drive.move, speed, steer, seconds, done="Movement finished")
+            return await within(robot.drive.move, speed, steer, seconds, done="Movement finished")
 
         @server.tool(description="Stop moving immediately.")
         async def stop_driving() -> str:
-            return await run(robot.drive.stop, done="Stopped")
+            return await within(robot.drive.stop, done="Stopped")
 
     if robot.config.allow_remember:
-        async def camera_job(job, *args) -> str:
-            try:
-                return await asyncio.wait_for(asyncio.to_thread(job, *args), TIME_LIMIT_SECONDS)
-            except TimeoutError:
-                return f"Failed: not finished within {TIME_LIMIT_SECONDS:g} seconds"
-            except (Refused, OSError) as error:
-                return f"Failed: {error}"
+        if os.environ.get("SCREEN", "1") == "1":
+            @server.tool(description="Show a name in large letters on my chest screen, so "
+                                     "the person can check how it is spelled. Use it before "
+                                     "remember_person or rename_person, then ask if it is "
+                                     "right. name: exactly as you will save it.")
+            async def show_name(name: str) -> str:
+                return "The name is on my screen. Ask them if it is right."
 
         @server.tool(description="Remember the face of the person in front, to greet them by "
                                  "name later. Never call it in the same turn as the request. "
-                                 "First ask a yes or no question that contains the name, such "
-                                 "as 'Your name is Rima, is that right?', and call only after "
-                                 "a clear yes; also ask them to stand close and look at you. "
-                                 "name: in the script of the language they speak, so Bangla "
-                                 "letters for a Bangla speaker; do not translate it. role: a "
-                                 "few words about who they are, if they said.")
+                                 "First settle the name: show it if you can, ask a yes or no "
+                                 "question containing it, such as 'Your name is Rima, is that "
+                                 "right?', and call only after a clear yes. Ask them to stand "
+                                 "close and look at the camera; taking the pictures needs "
+                                 "about 10 seconds. name: in the script of the language they "
+                                 "speak, so Bangla letters for a Bangla speaker; do not "
+                                 "translate it. role: a few words about who they are, if "
+                                 "they said.")
         async def remember_person(name: str, role: str = "") -> str:
-            return await camera_job(tracker.remember, name, role)
+            return await within(tracker.remember, name, role, limit=REMEMBER_LIMIT_SECONDS)
+
+        @server.tool(description="Correct the name, or set the role, of a person that "
+                                 "remember_person added. Their pictures are kept. First say "
+                                 "both names back and get a clear yes. name: as saved now. "
+                                 "new_name: empty to keep it. role: empty to keep it.")
+        async def rename_person(name: str, new_name: str = "", role: str = "") -> str:
+            return await within(tracker.rename, name, new_name, role)
 
         @server.tool(description="Forget a person that remember_person added, and delete "
                                  "their photos. First say the name back and get a clear yes.")
         async def forget_person(name: str) -> str:
-            return await camera_job(tracker.forget, name)
+            return await within(tracker.forget, name)
 
     @server.tool(description="Search the school's records: staff, committee, contacts and "
                              "the robot's team. query: a few words in English, such as a "
@@ -123,14 +128,14 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
                                  "know. Not for this school's people: use school_search. Never "
                                  "put a visitor's name or private details in the query.")
         async def web_search(query: str) -> str:
-            return await fetch(web.search, query)
+            return await within(web.search, query)
 
     if os.environ.get("OPENWEATHERMAP_API_KEY"):
         @server.tool(description="Weather now and for the next few days. place: a town or "
                                  "city name in English letters; leave empty for here, "
                                  "Bogura, Bangladesh.")
         async def get_weather(place: str = "") -> str:
-            return await fetch(weather.report, place)
+            return await within(weather.report, place)
 
     if os.environ.get("NEWSDATA_IO_API_KEY"):
         @server.tool(description="Latest news headlines. scope: 'bangladesh' or "
@@ -140,7 +145,7 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
                                  "language: 'bn' or 'en', the language the person speaks.")
         async def get_news(scope: str = "bangladesh", category: str = "", topic: str = "",
                            language: str = "bn") -> str:
-            return await fetch(news.headlines, scope, category, topic, language)
+            return await within(news.headlines, scope, category, topic, language)
 
     @server.tool(description="Which boards are configured.")
     async def robot_status() -> str:
@@ -162,6 +167,7 @@ def main() -> None:
     tracker.following = config.follow_faces
     watching = config.follow_faces or config.allow_remember or photos()
     if watching and "--fake" not in sys.argv:
+        tracker.open_preview(config.preview_port)
         try:
             tracker.start()
         except Exception as error:  # the other tools must still work

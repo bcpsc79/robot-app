@@ -26,6 +26,7 @@ class Config:
     max_drive_percent: int = 40
     max_drive_seconds: float = 2.0
     camera: int = 0
+    preview_port: int = 8766  # camera for the chest screen; 0 = none
     follow_faces: bool = True
     invert_eyes: bool = True  # checked on the robot
     eye_gain: float = 1.8
@@ -45,6 +46,7 @@ class Config:
             max_drive_percent=int(env("MAX_DRIVE_PERCENT", "40")),
             max_drive_seconds=float(env("MAX_DRIVE_SECONDS", "2")),
             camera=int(env("CAMERA", "0")),
+            preview_port=int(env("PREVIEW_PORT", "8766")),
             follow_faces=env("FOLLOW_FACES", "1") == "1",
             invert_eyes=env("INVERT_EYES", "1") == "1",
             eye_gain=float(env("EYE_GAIN", "1.8")),
