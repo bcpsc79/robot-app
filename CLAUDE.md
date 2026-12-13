@@ -35,6 +35,7 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 | Face recognition | Tested with one photo fed as camera frames. **Not tried on the robot** |
 | Remember / forget a face | Unit tests, and real OpenCV with still photos on Windows. **Not tried on the robot** |
 | School and web search | Text test against Gemini Live. **Not tried by voice** |
+| Weather and news | Real APIs, and by text against Gemini Live in Bangla and English. **Not tried by voice** |
 | Drive board | Was disconnected. Never tested |
 | Voice agent | Real keys, test audio, stand-in boards: tools work in Bangla and English. **Not tried with a mic or on the Pi** |
 
@@ -69,6 +70,9 @@ Accepted by `gemini-4-live` in a text test. `FACE_MATCH` sets strictness.
 `ALLOW_REMEMBER=1` turns on `remember_person` / `forget_person` (off by default).
 `school_search` needs `data/school.json` (`python3 -m robot.school --build`, or
 copy it to the Pi). `web_search` needs `FIRECRAWL_API_KEY`.
+`get_weather` needs `OPENWEATHERMAP_API_KEY` (no place = Bogura). `get_news` needs
+`NEWSDATA_IO_API_KEY`; free plan: 200 calls a day, 30 in 15 minutes, news 12 hours
+late.
 
 ## Known problems
 1. **Jaw.** Firmware uses GPIO19, 20 to 54 degrees. With servo power off, move

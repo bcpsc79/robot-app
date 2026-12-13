@@ -43,6 +43,15 @@ With `ALLOW_REMEMBER=1` the robot can also learn a face when asked
 `data/` is not committed: copy `data/school.json` to the Pi by hand. With
 `FIRECRAWL_API_KEY` in `.env` the robot can also search the web.
 
+## Weather and news
+With `OPENWEATHERMAP_API_KEY` the robot tells the weather (Bogura unless another
+place is named). With `NEWSDATA_IO_API_KEY` it reads Bangladesh or international
+news by category or topic. The free news plan allows 200 calls a day, and its news
+is 12 hours late.
+
+    python3 -m robot.weather Dhaka
+    python3 -m robot.news international sports
+
 ## Not done yet
 - The agent has not been tried with a microphone, or on the Pi.
 - Firmware is unchanged: no board ID, no hand replies, WiFi still on.

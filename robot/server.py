@@ -10,7 +10,7 @@ import sys
 
 from mcp.server.mcpserver import MCPServer
 
-from . import school, web
+from . import news, school, weather, web
 from .boards import GESTURES
 from .config import Config
 from .faces import photos
@@ -37,6 +37,13 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
         except BoardError as error:
             return f"Failed: {error}"
         return done
+
+    async def fetch(job, *args) -> str:
+        """A slow lookup, off the loop, with the same time limit."""
+        try:
+            return await asyncio.wait_for(asyncio.to_thread(job, *args), TIME_LIMIT_SECONDS)
+        except TimeoutError:
+            return f"Failed: not finished within {TIME_LIMIT_SECONDS:g} seconds"
 
     @server.tool(description=f"Make a hand gesture. One of: {', '.join(GESTURES)}.")
     async def gesture(name: str) -> str:
@@ -116,11 +123,24 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
                                  "know. Not for this school's people: use school_search. Never "
                                  "put a visitor's name or private details in the query.")
         async def web_search(query: str) -> str:
-            try:
-                return await asyncio.wait_for(asyncio.to_thread(web.search, query),
-                                              TIME_LIMIT_SECONDS)
-            except TimeoutError:
-                return f"Failed: not finished within {TIME_LIMIT_SECONDS:g} seconds"
+            return await fetch(web.search, query)
+
+    if os.environ.get("OPENWEATHERMAP_API_KEY"):
+        @server.tool(description="Weather now and for the next few days. place: a town or "
+                                 "city name in English letters; leave empty for here, "
+                                 "Bogura, Bangladesh.")
+        async def get_weather(place: str = "") -> str:
+            return await fetch(weather.report, place)
+
+    if os.environ.get("NEWSDATA_IO_API_KEY"):
+        @server.tool(description="Latest news headlines. scope: 'bangladesh' or "
+                                 "'international'. category: empty for the main news, or one "
+                                 f"of {', '.join(news.CATEGORIES)}. topic: a few words to "
+                                 "search for, in the language of the news, or empty. "
+                                 "language: 'bn' or 'en', the language the person speaks.")
+        async def get_news(scope: str = "bangladesh", category: str = "", topic: str = "",
+                           language: str = "bn") -> str:
+            return await fetch(news.headlines, scope, category, topic, language)
 
     @server.tool(description="Which boards are configured.")
     async def robot_status() -> str:
