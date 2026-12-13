@@ -1,8 +1,5 @@
 # Contributing to robot-app
 
-Thank you for helping. You do not need a robot: most of the code runs and is
-tested without one.
-
 ## Ways to help
 
 - Report a bug: [open an issue](https://github.com/bcpsc79/robot-app/issues/new)

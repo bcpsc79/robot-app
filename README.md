@@ -29,7 +29,6 @@
   * [Documentation](#documentation)
 * [Install](#install)
 * [Setup](#setup)
-* [Design Philosophy](#design-philosophy)
 * [Contributing](#contributing)
 * [Roadmap](#roadmap)
 * [Security](#security)
@@ -37,7 +36,7 @@
 
 ## Demonstration
 
-The 5 inch chest screen, captured in its demo mode. The words are made up.
+The 5 inch chest screen, in demo mode.
 
 | Asleep | Checking the weather |
 |:---:|:---:|
@@ -84,7 +83,7 @@ flowchart LR
 | `agent/` | Voice agent |
 | `robot/` | Serial links, board protocols, tools, camera, fake boards |
 | `ui/` | Chest screen app (Electron, React, Tailwind, ElevenLabs UI) |
-| `firmware/` | The three Arduino sketches (WiFi credentials removed from the face sketch) |
+| `firmware/` | The three Arduino sketches |
 | `models/` | Face detection, face recognition and wake word models |
 | `test/unit/` | Runs without hardware |
 | `test/hardware/` | Talks to the real boards, camera and mic |
@@ -135,14 +134,14 @@ On Windows use Git Bash, and set `PYTHON="py -3.13"` for `install.sh` and `run.s
 
 ```bash
 cp .env.example .env  # then add GOOGLE_API_KEY and the board ports
-./run.sh --fake       # stand-in boards, safe without a robot
+./run.sh --fake       # stand-in boards
 ./run.sh              # the real robot
 ```
 
 `--fake` replaces the boards only. A camera, if there is one, is still used.
 Never commit `.env`.
 
-Run the tests anywhere, with no hardware:
+Tests:
 
 ```bash
 python3 -m unittest discover -s test/unit -t . -v
@@ -164,30 +163,9 @@ Set in `.env`: `STT_PROVIDER`, `LLM_PROVIDER`, `TTS_PROVIDER` and their `_MODEL`
 Live; separate stages are shown in `.env.example` too. Any other Pipecat service
 works as `package.module:ClassName` with its key in `<STAGE>_API_KEY`.
 
-> [!IMPORTANT]
-> Tell people the robot records what they say. Gemini's free tier lets Google use
-> what is sent, so check its terms before students under 18 talk to the robot.
-
-## Design Philosophy
-
-**One owner for the hardware.** Only `robot/` opens serial ports and the camera.
-Everything else asks it through tools.
-
-**Parts can be swapped.** Each voice stage is picked in `.env`, without code
-changes.
-
-**Off until tested or allowed.** Driving, sleep mode, saving faces and sending
-pictures are all off by default.
-
-**Built on open source.** Pipecat, the Model Context Protocol and others, pinned
-in `vendor.lock`.
-
 ## Contributing
 
-Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) for how to set
-up, test and open a pull request. For a bug or an idea,
-[open an issue](https://github.com/bcpsc79/robot-app/issues/new). Please also read
-the [Code of Conduct](CODE_OF_CONDUCT.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ### Top contributors
 
@@ -223,9 +201,7 @@ The people who built the robot itself, from
 
 ## Security
 
-If you find a security problem, please do not open a public issue. Tell a
-maintainer privately, as described in [SECURITY.md](SECURITY.md). Never put API keys, WiFi passwords or photos of faces in an
-issue or a pull request.
+Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
 ## License
 
