@@ -3,3 +3,4 @@ vendor/
 __pycache__/
 *.pyc
 test/logs/
+deps/

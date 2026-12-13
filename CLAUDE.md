@@ -1,0 +1,88 @@
+# Handoff: where the work stands (13 December 2026)
+
+Read this first, then `README.md`.
+
+## Goal
+A voice-controlled humanoid: you talk to it and it moves. A Raspberry Pi 5 runs
+everything and controls three boards over serial, using the team's own Arduino
+sketches. It must be solid and scalable. Built from established open-source
+projects rather than the team's earlier Pi code.
+Background: https://github.com/bcpsc79/robot-docs
+
+## How to work on this repo
+- No venv.
+- No Claude co-author or attribution lines in commits.
+- The Pi is the production robot. Leave other folders on it alone.
+- When testing hardware with someone watching, say each move, then do it.
+
+## Architecture
+    mic/speaker -> agent/ (Pipecat + Gemini Live)
+                      | MCP over stdio
+                   robot/  (one process owns all serial ports and the camera)
+                      |-- face ESP32    eyes, jaw
+                      |     `-- WiFi --> hand ESP8266 (5 fingers)
+                      `-- drive ESP32   motors (disabled by default)
+
+New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`.
+
+## State
+| Part | State |
+|---|---|
+| Face board (USB) | Works. Eyes confirmed moving by a person |
+| Hand | Commands accepted via the face board's WiFi; fingers and gestures confirmed. Not seen on USB |
+| Jaw | **Not moving**, although commands are accepted |
+| Face following | Works on the Pi. Direction and middle calibrated |
+| Drive board | Was disconnected. Never tested |
+| Voice agent | Written, **never run**. Dependencies not installed |
+
+## On the robot
+- Face board: `/dev/serial/by-id/usb-1a86_USB_Single_Serial_5AC9002383-if00`
+- Camera: Logitech C110, 640x480, also the only microphone. It is fixed; only
+  the eyes move.
+- Audio out: only HDMI was found. VLC was playing through it.
+- Installed with apt: `python3-opencv` (`python3-serial` was reinstalled to
+  repair a corrupted cache file).
+- `.env` is not committed. Copy `.env.example` and set `FACE_PORT`.
+- Eye calibration: `INVERT_EYES=1`, `EYE_GAIN=1.8`, `CAMERA_CENTER=0.26`.
+  Recalibrate if the camera moves: `python3 -m test.hardware.snapshot`.
+
+## Run
+    python3 -m unittest discover -s test/unit -t .   # anywhere, no hardware
+    python3 -m robot.vision                          # face following (Pi)
+    python3 -u -m test.hardware.bridge               # hold the face port open
+    python3 -m test.hardware.bridge HAND:peace       # send one command
+
+Only one program at a time can use the face board or the camera. A browser tab
+using the webcam blocks face following.
+
+## Known problems
+1. **Jaw.** Firmware uses GPIO19, 20 to 54 degrees. With servo power off, move
+   the jaw signal wire to GPIO18 (eye pin) and send eye commands: if it moves,
+   the servo is fine and GPIO19 or its wire is at fault.
+2. **USB over-current** occurred once on all ports while plugging in, and the
+   face board later reconnected by itself. Cause unknown; check servo power.
+3. `--show` (live window) hangs when started from Claude's shell.
+4. Opening the face port restarts the board; allow about 10 s.
+5. The face sketch blocks up to 2 s while it cannot reach the hand.
+6. The hand sketch sends no serial replies; thumbs down equals fist.
+7. `test/hardware/show.py` has never been run.
+
+## Next: voice agent
+1. Restore `vendor/` (not committed): clone each repo in `vendor.lock` at its
+   commit.
+2. `./install.sh` (**untested**). Installs into `deps/`, not the system Python.
+3. Put `GOOGLE_API_KEY` in `.env`. Never commit it or paste it into chat.
+4. `./run.sh --fake` first (stand-in boards), then `./run.sh`.
+5. Probably needed: mute the mic while the robot speaks, so it does not hear
+   itself (see Pipecat's `user_mute_strategies`), and check the Gemini model
+   name in `.env.example`.
+
+Away from the Pi, steps 1 to 3 and `./run.sh --fake` should work on a laptop
+with a mic and speaker; install PortAudio first. `--fake` does not start the camera.
+
+## Later
+- Update face and hand sketches: board ID, hand replies, hand over USB without
+  WiFi, less debug output. Needs an Arduino upload tool.
+- Jaw movement following speech, face recognition, school knowledge tool.
+- Drive testing with the wheels off the ground.
+- Auto-start with `deploy/robot.service` (needs `PYTHONPATH` for `deps/`).

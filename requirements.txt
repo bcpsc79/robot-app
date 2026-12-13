@@ -1,4 +1,3 @@
-# Not installed yet. Installs from the local clones.
--e ./vendor/pipecat[google,local,mcp,silero]
--e ./vendor/python-sdk
+# Installed into deps/ (no venv): ./install.sh
+./vendor/pipecat[google,local,mcp]
 pyserial
