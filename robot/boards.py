@@ -35,9 +35,14 @@ class Face:
         if status != "ok":
             raise BoardError(f"face board rejected {command}")
 
-    def look(self, angle: int) -> int:
+    def look(self, angle: int, wait: bool = True) -> int:
+        """`wait=False` is for tracking: a newer angle soon replaces a lost one."""
         angle = max(EYE_RIGHT, min(EYE_LEFT, int(angle)))
-        self._command(f"EYE:MANUAL:{angle}")
+        command = f"EYE:MANUAL:{angle}"
+        if wait:
+            self._command(command)
+        else:
+            self.link.send(json.dumps({"command": command}))
         return angle
 
     def look_around(self) -> None:

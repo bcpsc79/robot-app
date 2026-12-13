@@ -28,6 +28,7 @@ class Config:
     camera: int = 0
     follow_faces: bool = True
     invert_eyes: bool = False
+    eye_gain: float = 1.8
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -43,4 +44,5 @@ class Config:
             camera=int(env("CAMERA", "0")),
             follow_faces=env("FOLLOW_FACES", "1") == "1",
             invert_eyes=env("INVERT_EYES", "0") == "1",
+            eye_gain=float(env("EYE_GAIN", "1.8")),
         )

@@ -13,6 +13,43 @@ from .tracking import Follower
 
 MODEL = ROOT / "models" / "face_detection_yunet_2023mar.onnx"
 WIDTH, HEIGHT = 640, 480
+DETECT_WIDTH, DETECT_HEIGHT = 320, 240  # 8 ms on a Pi 5, against 43 ms at full size
+
+
+class LatestFrame:
+    """Reads the camera continuously, so detection never works on old frames."""
+
+    def __init__(self, open_camera, stop):
+        self._open = open_camera
+        self._stop = stop
+        self._frame = None
+        self._new = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def _run(self):
+        camera = self._open()
+        while not self._stop.is_set():
+            ok, frame = camera.read()
+            if ok:
+                self._frame = frame
+                self._new.set()
+                continue
+            log("camera not delivering; retrying")
+            camera.release()
+            self._stop.wait(2)
+            camera = self._open()
+        camera.release()
+
+    def next(self, timeout=0.5):
+        """The newest frame not yet returned, or None."""
+        if not self._new.wait(timeout):
+            return None
+        self._new.clear()
+        return self._frame
+
+    def join(self):
+        self._thread.join(timeout=5)
 
 
 def log(message):
@@ -27,24 +64,30 @@ class FaceTracker:
         self._thread = None
 
     def start(self):
-        """Raises if OpenCV or the model is missing."""
+        """Follow in the background. Raises if OpenCV or the model is missing."""
         if self._thread and self._thread.is_alive():
             return
+        args = self._load()
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._run, args=args, daemon=True)
+        self._thread.start()
+
+    def run(self):
+        """Follow on this thread. A window only works from the main thread."""
+        args = self._load()
+        self._stop.clear()
+        self._run(*args)
+
+    def _load(self):
         import cv2  # optional: everything else works without it
 
-        detector = cv2.FaceDetectorYN.create(str(MODEL), "", (WIDTH, HEIGHT), 0.8, 0.3, 50)
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._run, args=(cv2, detector), daemon=True)
-        self._thread.start()
+        size = (DETECT_WIDTH, DETECT_HEIGHT)
+        return cv2, cv2.FaceDetectorYN.create(str(MODEL), "", size, 0.7, 0.3, 50)
 
     def stop(self):
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=15)
-
-    def wait(self):
-        while self._thread and self._thread.is_alive():
-            self._thread.join(0.5)
 
     def _open_camera(self, cv2):
         camera = cv2.VideoCapture(self.robot.config.camera, cv2.CAP_V4L2)
@@ -55,24 +98,24 @@ class FaceTracker:
         return camera
 
     def _run(self, cv2, detector):
-        follower = Follower(self._look, self.robot.config.invert_eyes)
-        camera = None
+        config = self.robot.config
+        follower = Follower(self._look, config.invert_eyes, config.eye_gain)
+        frames = LatestFrame(lambda: self._open_camera(cv2), self._stop)
+        count, since = 0, time.monotonic()
         try:
             while not self._stop.is_set():
-                if camera is None:
-                    camera = self._open_camera(cv2)
-                ok, frame = camera.read()
-                if not ok:
-                    log("camera not delivering; retrying")
-                    camera.release()
-                    camera = None
-                    self._stop.wait(2)
+                frame = frames.next()
+                if frame is None:
                     continue
-                height, width = frame.shape[:2]
-                detector.setInputSize((width, height))
-                _, found = detector.detect(frame)
-                faces = [] if found is None else [tuple(map(int, f[:4])) for f in found]
-                follower.update(faces, width, time.monotonic())
+                small = cv2.resize(frame, (DETECT_WIDTH, DETECT_HEIGHT))
+                _, found = detector.detect(small)
+                scale = frame.shape[1] / DETECT_WIDTH
+                faces = [] if found is None else [tuple(int(v * scale) for v in f[:4]) for f in found]
+                follower.update(faces, frame.shape[1], time.monotonic())
+                count += 1
+                if time.monotonic() - since >= 1:
+                    log(f"{count} fps, {len(faces)} face(s), eyes {follower.sent}")
+                    count, since = 0, time.monotonic()
                 if self.show:
                     for x, y, w, h in faces:
                         main = (x, y, w, h) == follower.face
@@ -82,14 +125,14 @@ class FaceTracker:
                     if cv2.waitKey(1) & 0xFF == ord("q"):
                         break
         finally:
-            if camera is not None:
-                camera.release()
+            self._stop.set()
+            frames.join()
             if self.show:
                 cv2.destroyAllWindows()
 
     def _look(self, angle):
         try:
-            self.robot.face.look(angle)
+            self.robot.face.look(angle, wait=False)
         except BoardError as error:
             log(f"eyes: {error}")
             self._stop.wait(2)
@@ -102,9 +145,8 @@ def main():
     tracker = FaceTracker(robot, show="--show" in sys.argv)
     try:
         robot.face.look(100)  # opens the port before the camera starts
-        tracker.start()
         log("following faces; Ctrl+C to stop")
-        tracker.wait()
+        tracker.run()
     except KeyboardInterrupt:
         pass
     finally:
