@@ -20,7 +20,7 @@ def open_serial(port: str):
     handle.timeout, handle.write_timeout = 0.1, 1.0
     handle.dtr = handle.rts = False
     handle.open()
-    time.sleep(2.0)
+    time.sleep(7.0)  # the face sketch answers about 6 s after a reset
     return handle
 
 
@@ -52,13 +52,15 @@ class Link:
             for attempt in range(retries + 1):
                 try:
                     return self._exchange(line, reply, timeout)
+                # TimeoutError is a subclass of OSError, so it must come first.
+                # A slow board keeps its port: reopening would reset it.
+                except TimeoutError as error:
+                    if attempt == retries:
+                        raise BoardError(f"{self.name} board did not reply to {line!r}") from error
                 except OSError as error:  # SerialException is an OSError
                     self._drop()
                     if attempt == retries:
                         raise BoardError(f"{self.name} board unavailable: {error}") from error
-                except TimeoutError as error:
-                    if attempt == retries:
-                        raise BoardError(f"{self.name} board did not reply to {line!r}") from error
 
     def _exchange(self, line, reply, timeout):
         if self._handle is None:

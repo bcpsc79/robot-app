@@ -4,7 +4,7 @@ import unittest
 
 from robot.config import Config
 from robot.fake import FakeBoard, fake_opener
-from robot.link import BoardError
+from robot.link import BoardError, Link
 from robot.service import Robot
 
 
@@ -63,6 +63,18 @@ class RobotTest(unittest.TestCase):
         robot = Robot(Config(face_port="face"), fake_opener(self.boards))
         robot.gesture("peace")
         self.assertIn("HAND:PEACE", self.boards["face"].received[0])
+
+    def test_slow_reply_does_not_reopen_the_port(self):
+        opened = []
+
+        def opener(port):
+            opened.append(port)
+            return self.boards["hand"]  # never replies
+
+        link = Link("face", "face", opener)
+        with self.assertRaisesRegex(BoardError, "did not reply"):
+            link.send("x", lambda line: line, timeout=0.05, retries=1)
+        self.assertEqual(len(opened), 1)
 
 
 if __name__ == "__main__":
