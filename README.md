@@ -28,6 +28,27 @@ service works as `package.module:ClassName` with its key in `<STAGE>_API_KEY`.
     cp .env.example .env            # then add the API keys
     ./run.sh --fake                 # stand-in boards
 
+## Sleep mode
+Off until `models/hey_robot.onnx` exists (not committed yet); then set
+`SLEEP_MODE=1`. The robot starts asleep: the microphone goes only to the wake word, on the Pi,
+and there is no Gemini session. "Hey Robot" opens one; it says "Yes?", or answers
+straight away if you went on talking. It sleeps after `SLEEP_AFTER_SECONDS` of
+quiet, or when told to go to sleep.
+
+    PYTHONPATH=deps python3 -m test.hardware.wake    # count wake words on the mic
+
+`models/hey_robot.onnx` is made from computer voices by `tools/train_wake.py`.
+To make it, on a PC with about 2 GB free, put in one folder:
+
+    voices/  en_US-libritts_r-medium and en_GB-vctk-medium (.onnx and .onnx.json)
+             from https://huggingface.co/rhasspy/piper-voices/tree/main/en
+    data/    from https://huggingface.co/datasets/davidscripka/openwakeword_features
+             val.npy = validation_set_features.npy
+             acav_part.npy = the first 1.3 GB of openwakeword_features_ACAV100M_2000_hrs_16bit.npy
+
+then `pip install piper-tts onnx torch` and `python3 tools/train_wake.py FOLDER`.
+The ACAV100M sounds are licensed CC BY-NC-SA 4.0: not for commercial use.
+
 ## Face recognition
 Put photos in `faces/<Name>/*.jpg`, and what the robot should know about the person
 in `faces/<Name>/info.txt`. Check them with `python3 -m robot.faces`.

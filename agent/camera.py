@@ -23,10 +23,13 @@ class Changes:
         return f"[Camera] {report}"
 
 
-async def watch(robot_tools, worker, interval: float = 1.0) -> None:
+async def watch(robot_tools, worker, awake=lambda: True, interval: float = 1.0) -> None:
     changes = Changes()
     while True:
         await asyncio.sleep(interval)
+        if not awake():
+            changes = Changes()  # on waking, say again who is here
+            continue
         try:
             # Not the tool's handler, which logs every call. vendor.lock pins this.
             session = await robot_tools._open_session(as_owner=False)

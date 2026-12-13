@@ -27,8 +27,7 @@ PROVIDERS = {
     "LLM": {
         "gemini": ("pipecat.services.google.llm:GoogleLLMService", "GOOGLE_API_KEY"),
         # Speech to speech: leave STT_PROVIDER and TTS_PROVIDER empty.
-        "gemini-live": ("pipecat.services.google.gemini_live.llm:GeminiLiveLLMService",
-                        "GOOGLE_API_KEY"),
+        "gemini-live": ("agent.live:SleepyGemini", "GOOGLE_API_KEY"),
     },
     "TTS": {
         "cartesia": ("pipecat.services.cartesia.tts:CartesiaTTSService", "CARTESIA_API_KEY"),

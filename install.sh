@@ -5,3 +5,7 @@ set -e
 cd "$(dirname "$0")"
 SETUPTOOLS_SCM_PRETEND_VERSION=1.18.0 ${PYTHON:-python3} -m pip install --break-system-packages \
     --upgrade --retries 10 --timeout 60 --target deps -r requirements.txt
+# The wake word. --no-deps: it asks for tflite-runtime, which new Pythons do not
+# have. It runs on onnxruntime here.
+${PYTHON:-python3} -m pip install --break-system-packages \
+    --upgrade --retries 10 --timeout 60 --target deps --no-deps openwakeword==0.6.0

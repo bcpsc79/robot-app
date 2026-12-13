@@ -36,6 +36,7 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 | Remember / forget a face | Unit tests, and real OpenCV with still photos on Windows. **Not tried on the robot** |
 | School and web search | Text test against Gemini Live. **Not tried by voice** |
 | Weather and news | Real APIs, and by text against Gemini Live in Bangla and English. **Not tried by voice** |
+| Sleep mode, "Hey Robot" | Unit tests only. **No `models/hey_robot.onnx` yet; not run against Gemini, a mic or the Pi** |
 | Drive board | Was disconnected. Never tested |
 | Voice agent | Real keys, test audio, stand-in boards: tools work in Bangla and English. **Not tried with a mic or on the Pi** |
 
@@ -58,6 +59,15 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 
 Only one program at a time can use the face board or the camera. A browser tab
 using the webcam blocks face following.
+
+## Sleep mode
+Off by default (`SLEEP_MODE=0`) until `models/hey_robot.onnx` is trained and tested. `agent/sleep.py` holds the states, `agent/gate.py` sits
+after the microphone, `agent/live.py` opens and closes the Gemini session. Each
+wake is a new conversation. Wake word: openWakeWord on onnxruntime
+(`install.sh` adds it with `--no-deps`); retrain with `tools/train_wake.py`
+(see README). Tune `WAKE_SENSITIVITY` on the real mic with
+`python3 -m test.hardware.wake`. Vosk is the backup if it works badly. No noise
+cleaning yet: add it only if real tests show a need.
 
 ## Face recognition
 Photos go in `faces/<Name>/*.jpg` (not committed; copy to the Pi by hand).

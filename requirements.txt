@@ -1,6 +1,11 @@
 # Installed into deps/ (no venv): ./install.sh
 ./vendor/pipecat[cartesia,google,local,mcp]
 pyserial
+# Needed by openWakeWord, which install.sh adds by itself
+scipy
+scikit-learn
+tqdm
+requests
 # Finding names in the school records
 rapidfuzz
 jellyfish
