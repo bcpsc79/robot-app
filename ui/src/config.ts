@@ -4,6 +4,7 @@ export const config = {
   reconnectMs: 1500,
   noticeMs: 5000,
   nameCardMs: 25000,
+  lookLingerMs: 4000, // the camera stays up this long after the robot looks
   cameraProblemMs: 20000,
   cameraRetryMs: 3000,
   audioBacklogSeconds: 0.4,

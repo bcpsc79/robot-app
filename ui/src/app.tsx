@@ -38,6 +38,7 @@ export function App({ port, demo }: { port: string; demo: boolean }) {
           status={(tool && toolLabels[tool]) || strings[mode]}
           stream={stream}
           demo={demo}
+          camera={camera}
         />
       )}
       {notice && <NoticeView notice={notice} />}

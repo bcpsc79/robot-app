@@ -69,6 +69,12 @@ class InfoTest(unittest.TestCase):
 
 
 class ChangesTest(unittest.TestCase):
+    def test_a_lost_camera_withdraws_the_names(self):
+        c = Changes()
+        c.note("In front of you: Ruhan.")
+        self.assertEqual(c.note("The camera is off."), "[Camera] The camera is off.")
+        self.assertIsNone(c.note("The camera is off."))
+
     def test_only_changes_are_news(self):
         c = Changes()
         self.assertIsNone(c.note("In front of you: nobody."))

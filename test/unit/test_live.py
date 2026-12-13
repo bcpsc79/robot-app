@@ -73,6 +73,15 @@ class Asleep(unittest.IsolatedAsyncioTestCase):
         await self.talk()
         self.assertEqual((len(self.sessions), len(self.sessions[0].sent)), (1, 2))
 
+    async def test_a_new_session_starts_with_the_earlier_talk(self):
+        async def earlier():
+            return [{"role": "user", "content": "my name is Rima"}]
+
+        self.llm.earlier = earlier
+        self.assertTrue(await self.llm.wake())
+        self.assertIn("send_client_content", self.sessions[0].sent)
+        await self.llm.sleep()
+
     async def test_no_internet_is_not_fatal(self):
         self.offline = True
         self.assertFalse(await self.llm.wake())

@@ -71,6 +71,29 @@ To make it, on a PC with about 2 GB free, put in one folder:
 then `pip install piper-tts onnx torch` and `python3 tools/train_wake.py FOLDER`.
 The ACAV100M sounds are licensed CC BY-NC-SA 4.0: not for commercial use.
 
+## How the parts connect
+- At start `robot.server` prints one line saying what is on, and what to set for
+  what is off.
+- `--fake` replaces the boards only. A camera, if there is one, is still used.
+- The instructions given to the model match the tools it has (`ABILITIES` in
+  `agent/main.py`). A new tool that needs words goes there.
+- `look` and `look_around` hold the eyes for a few seconds; then they follow faces
+  again. `follow_faces` stops or starts that for good.
+- With no pictures arriving the robot is told the camera is off, not that nobody
+  is there.
+- While `see` runs, and a little after, the chest screen shows the camera.
+- Without sleep mode, a newly arrived visitor starts a new history file.
+
+## Sessions and history
+What is said is saved as text, one file per session, in `data/sessions/*.jsonl`
+(not committed). No audio is kept. Files older than `HISTORY_DAYS` are deleted;
+`HISTORY=0` saves nothing. Tell people the robot records what they say.
+
+With sleep mode on, the next wake goes on with the same session (the model gets
+its last 10 lines) only if the robot slept because of chatter or a lost
+connection, less than `HISTORY_KEEP_MINUTES` ago, and the camera does not see a
+different known person. After silence or "go to sleep" it starts a new one.
+
 ## Face recognition
 Put photos in `faces/<Name>/*.jpg`, and what the robot should know about the person
 in `faces/<Name>/info.txt`. Check them with `python3 -m robot.faces`.

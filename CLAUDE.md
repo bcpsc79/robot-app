@@ -70,6 +70,16 @@ wake is a new conversation. Wake word: openWakeWord on onnxruntime
 `python3 -m test.hardware.wake`. Vosk is the backup if it works badly. No noise
 cleaning yet: add it only if real tests show a need.
 
+## How the parts connect
+See README. `--fake` = stand-in boards, real camera. Model instructions are built
+from the tools present. Unit tests and a laptop camera check only for these; not
+tried on the Pi, by voice or against Gemini.
+
+## History
+`agent/history.py` (files and the keep-or-new rule), `agent/record.py` (reads the
+pipeline). See README. **Unit tests only: not run against Gemini.** Ask before any
+test that calls Gemini with the team's key.
+
 ## Chest screen
 See README. `agent/screen.py` (hub and launcher), `agent/screen_state.py`,
 `robot/preview.py` (camera, port 8766), `ui/` (Electron). The sleep screen only
@@ -128,4 +138,5 @@ under-18s before students talk to it.
   WiFi, less debug output. Needs an Arduino upload tool.
 - Jaw movement following speech.
 - Drive testing with the wheels off the ground.
-- Auto-start with `deploy/robot.service` (needs `PYTHONPATH` for `deps/`).
+- Auto-start with `deploy/robot.service`. Not installed; the chest screen also needs
+  the desktop's display, which a user service may not have at boot.

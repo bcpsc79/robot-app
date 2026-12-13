@@ -30,6 +30,7 @@ class Sleeper:
         self.timeout, self.clock, self.start_task, self.log = timeout, clock, start_task, log
         self.on_change = lambda state: None  # for the screen
         self.on_offline = lambda: None
+        self.on_sleep = lambda why: None  # for the history
         self._state = ASLEEP
         self.bot_speaking = False
         self.tools: set[str] = set()  # ids of the tools now running
@@ -54,8 +55,8 @@ class Sleeper:
     def awake(self) -> bool:
         return self.state == AWAKE
 
-    def request_sleep(self) -> None:
-        self._bye = True
+    def request_sleep(self, why: str = "asked") -> None:
+        self._bye = why
 
     async def audio(self, frame) -> None:
         """Every microphone frame comes here."""
@@ -98,7 +99,7 @@ class Sleeper:
 
     async def _wake(self) -> None:
         self.state = AWAKE
-        self._bye = False
+        self._bye = ""
         self._last = self.clock()
         self._deaf_until = 0.0
         held, self._held = self._held, []
@@ -113,7 +114,7 @@ class Sleeper:
         if self.brain.lost:
             self.log("connection lost, asleep")
             self.on_offline()
-            await self._sleep()
+            await self._sleep("offline")
             return
         if now < self._deaf_until:
             self._last = now
@@ -123,11 +124,14 @@ class Sleeper:
         if busy or (talking and not self._bye):
             self._last = now
         if not busy and now - self._last >= (BYE_SECONDS if self._bye else self.timeout):
-            await self._sleep()
+            await self._sleep(self._bye or "silence")
             return
         await self.send(frame)
 
-    async def _sleep(self) -> None:
+    async def _sleep(self, why: str = "") -> None:
+        """why is empty if it never got as far as being awake."""
+        if why:
+            self.on_sleep(why)
         self.state = ASLEEP
         self.log("asleep, say 'Hey Robot'")
         self.bot_speaking = False

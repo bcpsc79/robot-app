@@ -1,5 +1,8 @@
+import time
 import unittest
+from unittest import mock
 
+from robot.vision import FaceTracker
 from robot.tracking import Follower, choose, eye_angle
 
 
@@ -41,6 +44,24 @@ class TrackingTest(unittest.TestCase):
         self.assertEqual(len(sent), count)
         follower.update([], 640, 7.0)
         self.assertEqual(sent[-1], 100)
+
+
+class PauseTest(unittest.TestCase):
+    def test_eyes_follow_again_after_a_command(self):
+        tracker, follower = FaceTracker(None), mock.Mock()
+        tracker.pause(5)
+        now = time.monotonic()
+        tracker._steer(follower, [], 640, now)
+        follower.update.assert_not_called()
+        tracker._steer(follower, [], 640, now + 6)
+        follower.update.assert_called_once()
+
+    def test_stopped_stays_stopped_and_a_dead_camera_is_not_an_empty_room(self):
+        tracker, follower = FaceTracker(None), mock.Mock()
+        tracker.follow(False)
+        tracker._steer(follower, [], 640, time.monotonic())
+        follower.update.assert_not_called()
+        self.assertEqual(tracker.describe(), "The camera is off.")
 
 
 if __name__ == "__main__":

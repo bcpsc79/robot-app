@@ -19,18 +19,19 @@ class SleepyGemini(GeminiLiveLLMService):
     sleeps = False
     lost = False
     _wanted = True  # should there be a session?
+    earlier = None  # async () -> the messages a new session starts with
 
     def start_asleep(self) -> None:
         """Call before the pipeline starts."""
         self.sleeps, self._wanted = True, False
 
     async def wake(self) -> bool:
-        """Open a session with an empty memory. False if that did not work."""
+        """Open a session with what `earlier` gives. False if that did not work."""
         self._wanted, self.lost = True, False
         self._consecutive_failures = 0
         self._session_resumption_handle = None
         if self._context:
-            self._context.set_messages([])  # the last visitor's talk is over
+            self._context.set_messages(await self.earlier() if self.earlier else [])
         try:
             async with asyncio.timeout(WAKE_LIMIT_SECONDS):
                 await self._connect()

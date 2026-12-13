@@ -5,6 +5,7 @@ StartLimitIntervalSec=0
 
 [Service]
 WorkingDirectory=%h/robot-app
+Environment=PYTHONPATH=%h/robot-app/deps
 ExecStart=/usr/bin/python3 -m agent.main
 Restart=always
 RestartSec=5

@@ -1,6 +1,7 @@
 """MCP server: the robot's abilities as tools. Add new abilities here.
 
-Run by the agent over stdio. `--fake` uses stand-in boards.
+Run by the agent over stdio. `--fake` uses stand-in boards; the camera, if the
+computer has one, is still used.
 """
 
 import asyncio
@@ -24,6 +25,9 @@ from .vision import FaceTracker, log
 TIME_LIMIT_SECONDS = 10.0
 # Learning a face: the countdown and the pictures, with room to save them
 REMEMBER_LIMIT_SECONDS = 20.0
+# How long the eyes stay where asked before they follow faces again
+LOOK_SECONDS = 6.0
+WANDER_SECONDS = 20.0
 
 
 def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
@@ -48,12 +52,12 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
 
     @server.tool(description="Turn the eyes. 60 is right, 100 is straight ahead, 130 is left.")
     async def look(angle: int) -> str:
-        tracker.following = False
+        tracker.pause(LOOK_SECONDS)
         return await within(robot.face.look, angle, done="Looking there")
 
     @server.tool(description="Let the eyes wander naturally.")
     async def look_around() -> str:
-        tracker.following = False
+        tracker.pause(WANDER_SECONDS)
         return await within(robot.face.look_around, done="Looking around")
 
     @server.tool(description="Open the mouth: 0 is closed, 1 is fully open.")
@@ -62,12 +66,14 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
 
     @server.tool(description="Start or stop following the person in front with the eyes.")
     async def follow_faces(enabled: bool) -> str:
-        tracker.following = enabled
+        tracker.follow(enabled)
         if enabled:
             try:
                 await asyncio.to_thread(tracker.start)
             except Exception as error:  # no OpenCV, no model
                 return f"Failed: {error}"
+            if not await asyncio.to_thread(tracker.delivering.wait, 3):
+                return "Failed: the camera is not giving pictures"
         return "Following" if enabled else "Stopped following"
 
     @server.tool(description="Who the camera sees now.")
@@ -168,9 +174,28 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
     return server
 
 
+def readiness(config: Config, fake: bool) -> str:
+    """One line on what is on, and what to set for what is off."""
+    env = os.environ.get
+    parts = [("boards", "stand-ins" if fake else
+              ", ".join(n for n, p in (("face", config.face_port), ("hand", config.hand_port),
+                                       ("drive", config.drive_port)) if p) or "none")]
+    for name, on, needs in (
+            ("see", config.allow_see and env("GOOGLE_API_KEY"), "ALLOW_SEE=1"),
+            ("face memory", config.allow_remember, "ALLOW_REMEMBER=1"),
+            ("driving", config.enable_drive, "ENABLE_DRIVE=1"),
+            ("web search", env("FIRECRAWL_API_KEY"), "FIRECRAWL_API_KEY"),
+            ("weather", env("OPENWEATHERMAP_API_KEY"), "OPENWEATHERMAP_API_KEY"),
+            ("news", env("NEWSDATA_IO_API_KEY"), "NEWSDATA_IO_API_KEY"),
+            ("school records", school.DATA.exists(), "data/school.json")):
+        parts.append((name, "on" if on else f"off ({needs})"))
+    return "robot: " + "; ".join(f"{name} {state}" for name, state in parts)
+
+
 def main() -> None:
     config = Config.from_env()
-    if "--fake" in sys.argv:
+    fake = "--fake" in sys.argv
+    if fake:
         from .fake import FakeBoard, fake_opener
 
         config = dataclasses.replace(config, face_port="face", hand_port="hand", drive_port="drive")
@@ -181,12 +206,15 @@ def main() -> None:
     tracker.following = config.follow_faces
     watching = (config.follow_faces or config.allow_remember or config.allow_see
                 or photos())
-    if watching and "--fake" not in sys.argv:
+    log(readiness(config, fake))
+    if watching:
         tracker.open_preview(config.preview_port)
         try:
             tracker.start()
         except Exception as error:  # the other tools must still work
-            log(f"face following unavailable: {error}")
+            log(f"camera unavailable: {error}")
+    else:
+        log("camera not used (FOLLOW_FACES, ALLOW_SEE, ALLOW_REMEMBER are off)")
     try:
         build(robot, tracker).run()
     finally:

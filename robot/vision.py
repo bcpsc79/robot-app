@@ -120,14 +120,36 @@ class FaceTracker:
         self._recogniser = None
         self._wanted = None  # a queue while someone is being remembered
         self._latest = None  # (frame, when), for one picture on request
+        self._resume_at = 0.0  # eyes are held where a command put them until then
         self._enrolling = threading.Lock()
 
     @property
     def running(self):
         return bool(self._thread and self._thread.is_alive())
 
+    @property
+    def seeing(self) -> bool:
+        """Are pictures arriving now?"""
+        latest = self._latest
+        return self.running and latest is not None and time.monotonic() - latest[1] <= 2
+
+    def pause(self, seconds: float) -> None:
+        """Leave the eyes to a command for a while, then follow again."""
+        self._resume_at = time.monotonic() + seconds
+
+    def follow(self, enabled: bool) -> None:
+        self.following, self._resume_at = enabled, 0.0
+
+    def _steer(self, follower, faces, width, now) -> None:
+        if not self.following:
+            return
+        if now < self._resume_at:
+            follower.sent = None  # something else moved the eyes: send again after
+            return
+        follower.update(faces, width, now)
+
     def describe(self) -> str:
-        if not self.running:
+        if not self.seeing:
             return "The camera is off."
         # Names first: someone leaving in between then only drops their text.
         names = self.presence.names()
@@ -135,9 +157,9 @@ class FaceTracker:
 
     def snapshot(self) -> bytes | None:
         """The current picture as a JPEG, or None if the camera is not delivering."""
-        latest = self._latest
-        if not self.running or latest is None or time.monotonic() - latest[1] > 2:
+        if not self.seeing:
             return None
+        latest = self._latest
         import cv2
 
         ok, data = cv2.imencode(".jpg", latest[0], [cv2.IMWRITE_JPEG_QUALITY, 80])
@@ -308,6 +330,8 @@ class FaceTracker:
                 frame = frames.next()
                 if frame is None:
                     continue
+                if not self.delivering.is_set():
+                    log("camera on")
                 self.delivering.set()
                 small = cv2.resize(frame, (DETECT_WIDTH, DETECT_HEIGHT))
                 _, found = detector.detect(small)
@@ -324,8 +348,7 @@ class FaceTracker:
                     wanted.put((frame.copy(), rows))
                 if self.preview:
                     self.preview.publish(frame, faces, now)
-                if self.following:
-                    follower.update(faces, frame.shape[1], now)
+                self._steer(follower, faces, frame.shape[1], now)
                 if recogniser:
                     tracks = self.presence.update(faces, now)
                     if recogniser.ready.is_set():

@@ -137,6 +137,21 @@ class SleepAndWake(unittest.IsolatedAsyncioTestCase):
         await self.hear("speech", 3)  # noise does not cancel it
         self.assertEqual(self.robot.state, ASLEEP)
 
+    async def test_says_why_it_slept(self):
+        why = []
+        self.robot.on_sleep = why.append
+        for reason in ("silence", "asked", "chatter", "offline"):
+            await self.wake()
+            if reason == "offline":
+                self.brain.lost = True
+            elif reason != "silence":
+                self.robot.request_sleep(reason)
+            await self.hear(seconds=26)
+        self.brain.works = False  # never got awake: nothing to report
+        self.word.say = True
+        await self.hear(seconds=2)
+        self.assertEqual(why, ["silence", "asked", "chatter", "offline"])
+
     async def test_wakes_again_and_again(self):
         for _ in range(30):
             await self.wake()
