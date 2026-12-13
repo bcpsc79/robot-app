@@ -4,7 +4,8 @@
     python3 -m robot.school <query>     # try a search
 
 The source is the team's earlier robot repo. Blood groups, joining dates and
-mobile numbers are not copied. data/school.json is not committed: copy it to the
+mobile numbers are not copied. robot/school_current.txt names who holds a post
+now and replaces the old holder; edit it when that changes, then rebuild. data/school.json is not committed: copy it to the
 Pi by hand. To add a Bangla spelling, put it in an entry's "aliases"; rebuilding
 keeps them.
 """
@@ -18,6 +19,7 @@ import sys
 from .config import ROOT
 
 DATA = ROOT / "data" / "school.json"
+CURRENT = ROOT / "robot" / "school_current.txt"  # "Post: name" lines
 REPO = "raiyanruhan/BCPSC-Robot"
 BRANCH = "Brain-Update"
 TEAM_REPO = "bcpsc79/robot-docs"  # its README lists who built the robot
@@ -32,7 +34,7 @@ public bcpsc sir madam maam mr mrs ms md mst dr""".split())
 ALSO = {"principal": ["headmaster", "head"], "chairman": ["chairperson"]}
 
 
-def clean(records, exclusive: str, readme: str) -> dict:
+def clean(records, exclusive: str, readme: str, current: str = "") -> dict:
     """The entries to search, and the few names the model is always told."""
     entries = []
 
@@ -70,6 +72,19 @@ def clean(records, exclusive: str, readme: str) -> dict:
         role, sep, name = line.partition(":")
         if sep and role.strip().lower() in ("principal", "chairman"):
             pinned[role.strip().title()] = name.strip()
+
+    for line in current.splitlines():
+        post, sep, name = (part.strip() for part in line.partition(":"))
+        if not sep:
+            continue
+        held = [e for e in entries
+                if e.get("role", "").split(",")[0].casefold() == post.casefold()]
+        for entry in held:
+            entry["name"] = name
+        if not held:
+            person(name, post)
+        if post.lower() in ("principal", "chairman"):
+            pinned[post.title()] = name
 
     team = re.search(r"^## [\d. ]*Team.*?\n(.*?)(?=^---|^## |\Z)", readme, re.M | re.S)
     developers = []
@@ -140,7 +155,8 @@ def build(path=DATA):
     school = f"repos/{REPO}/contents/Data/School"
     result = clean(json.loads(fetch(f"{school}/All%20Details.json?ref={BRANCH}")),
                    fetch(f"{school}/exclusive.txt?ref={BRANCH}"),
-                   fetch(f"repos/{TEAM_REPO}/readme"))
+                   fetch(f"repos/{TEAM_REPO}/readme"),
+                   CURRENT.read_text(encoding="utf-8"))
 
     def key(entry):
         return tuple(entry.get(k) for k in ("name", "role", "text"))

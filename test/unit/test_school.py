@@ -54,6 +54,13 @@ class SchoolTest(unittest.TestCase):
         for query in ("Rahim Chowdhury", "physics teacher", "zzz", "who is the"):
             self.assertIn("do not know", school.answer(query, self.path), query)
 
+    def test_current_holder_replaces_the_old_one(self):
+        data = school.clean(RECORDS, "Principal: Col Test Person", README,
+                            "Principal: Col New Person\nChairman: Brig Other")
+        self.assertNotIn("Col Test Person", json.dumps(data))
+        self.assertEqual(data["pinned"]["Principal"], "Col New Person")
+        self.assertEqual(data["pinned"]["Chairman"], "Brig Other")
+
     def test_bangla_alias(self):
         self.data["entries"][2]["aliases"] = ["রহিম উদ্দিন"]
         self.assertEqual(school.search("রহিম উদ্দিন", self.data["entries"]),
