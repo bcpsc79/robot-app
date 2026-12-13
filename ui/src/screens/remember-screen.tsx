@@ -2,6 +2,7 @@ import { motion } from "motion/react"
 
 import type { Faces } from "@/hooks/use-faces"
 import { cn } from "@/lib/utils"
+import { Animation } from "@/screens/animation"
 import { CameraView } from "@/screens/camera-view"
 import { strings } from "@/strings"
 
@@ -17,7 +18,9 @@ export function RememberScreen({ camera, seen, problem }: {
   return (
     <main className="flex h-full gap-2 p-2">
       <div className="relative min-w-0 flex-1">
-        <CameraView camera={camera} faces={faces} className="h-full" />
+        <CameraView camera={camera} faces={faces} className="h-full">
+          <Animation name="idle" className="min-h-0 flex-1" />
+        </CameraView>
         {name && (
           <p className="bg-background/85 absolute top-2 left-2 max-w-3/5 truncate rounded-lg px-3 py-1 text-2xl font-semibold">
             {name}

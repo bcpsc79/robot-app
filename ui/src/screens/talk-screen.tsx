@@ -1,5 +1,5 @@
 import { animationFor } from "@/animations"
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import { useStickToBottomContext } from "use-stick-to-bottom"
 
 import { BarVisualizer, type AgentState } from "@/components/ui/bar-visualizer"
@@ -7,21 +7,11 @@ import { Conversation, ConversationContent } from "@/components/ui/conversation"
 import { Message, MessageContent } from "@/components/ui/message"
 import { ShimmeringText } from "@/components/ui/shimmering-text"
 import { config } from "@/config"
+import { useLinger } from "@/hooks/use-linger"
 import { cn } from "@/lib/utils"
 import { Animation } from "@/screens/animation"
 import { CameraView } from "@/screens/camera-view"
 import type { Caption } from "@/state"
-
-/** True while `on`, and for `ms` after. */
-function useLinger(on: boolean, ms: number) {
-  const [lingering, setLingering] = useState(on)
-  useEffect(() => {
-    if (on) return setLingering(true)
-    const timer = window.setTimeout(() => setLingering(false), ms)
-    return () => window.clearTimeout(timer)
-  }, [on, ms])
-  return on || lingering
-}
 
 /** Keeps the newest words in view. The list alone stops following when old
  *  messages are trimmed off its top, which looks to it like scrolling up. */
@@ -65,7 +55,9 @@ export function TalkScreen({ captions, state, tool, status, stream, demo, camera
         <FollowLatest captions={captions} state={state} />
       </Conversation>
       {looking ? (
-        <CameraView camera={camera} faces={[]} className="min-h-0 flex-1" />
+        <CameraView camera={camera} faces={[]} className="min-h-0 flex-1">
+          <Animation name="thinking" className="min-h-0 flex-1" />
+        </CameraView>
       ) : (
         state === "thinking" && <Animation name={animationFor(tool)} className="min-h-0 flex-1" />
       )}

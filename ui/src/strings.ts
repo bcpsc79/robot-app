@@ -3,7 +3,6 @@ export const strings = {
   starting: "Starting",
   waking: "Waking up",
   wakeWord: 'Say "Hey Robot"',
-  tapToWake: "or tap the screen",
   listening: "Listening",
   thinking: "Thinking",
   speaking: "Please wait until I finish",

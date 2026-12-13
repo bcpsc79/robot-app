@@ -15,16 +15,21 @@ export function useRobot(port: string, demo: boolean) {
     if (demo) return
     let closed = false
     let retry: number
+    let lost: number | undefined // set while a break is being waited out
     const connect = () => {
       const ws = new WebSocket(`ws://127.0.0.1:${port}`)
       ws.binaryType = "arraybuffer"
+      ws.onopen = () => {
+        window.clearTimeout(lost)
+        lost = undefined
+      }
       ws.onmessage = ({ data }) => {
         if (typeof data === "string") dispatch(JSON.parse(data) as Message)
         else push(data)
       }
       ws.onclose = () => {
         if (closed) return
-        dispatch({ type: "disconnected" })
+        lost ??= window.setTimeout(() => dispatch({ type: "disconnected" }), config.disconnectGraceMs)
         retry = window.setTimeout(connect, config.reconnectMs)
       }
       socket.current = ws
@@ -33,6 +38,7 @@ export function useRobot(port: string, demo: boolean) {
     return () => {
       closed = true
       window.clearTimeout(retry)
+      window.clearTimeout(lost)
       socket.current?.close()
     }
   }, [port, demo, push])

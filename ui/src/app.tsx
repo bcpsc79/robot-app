@@ -1,4 +1,8 @@
+import { motion } from "motion/react"
+
+import { config } from "@/config"
 import { useDemo } from "@/hooks/use-demo"
+import { useLinger } from "@/hooks/use-linger"
 import { useFaces } from "@/hooks/use-faces"
 import { useRobot } from "@/hooks/use-robot"
 import { NoticeView } from "@/screens/notice"
@@ -15,8 +19,15 @@ export function App({ port, demo }: { port: string; demo: boolean }) {
   const remembering = tool === "remember_person" || state.problem !== ""
   const seen = useFaces(mode === "asleep" || remembering ? camera : "")
 
+  // a face lost for a frame or two must not switch the picture off and on
+  const someone = useLinger(seen.faces.length > 0, config.cameraLingerMs)
+  const screen = mode === "asleep" || mode === "connecting" || mode === "waking"
+    ? mode : remembering ? "remember" : "talk"
+
   return (
     <>
+      <motion.div key={screen} className="h-full" initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }} transition={{ duration: 0.25 }}>
       {mode === "connecting" ? (
         <StatusScreen text={strings.starting} state="connecting" animation="starting" />
       ) : mode === "waking" ? (
@@ -25,7 +36,7 @@ export function App({ port, demo }: { port: string; demo: boolean }) {
         <SleepScreen
           camera={camera}
           faces={seen.faces}
-          showCamera={state.sleepCamera === "always" || seen.faces.length > 0}
+          showCamera={state.sleepCamera === "always" || someone}
           onWake={wake}
         />
       ) : remembering ? (
@@ -41,6 +52,7 @@ export function App({ port, demo }: { port: string; demo: boolean }) {
           camera={camera}
         />
       )}
+      </motion.div>
       {notice && <NoticeView notice={notice} />}
     </>
   )

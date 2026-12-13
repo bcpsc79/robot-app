@@ -106,6 +106,8 @@ export function reduce(state: RobotState, message: Action): RobotState {
     case "notice_done":
       return { ...state, notice: null }
     case "disconnected":
+      // said again at every retry: no change, so nothing is redrawn
+      if (state.mode === "connecting") return state
       return { ...initialState, camera: state.camera, sleepCamera: state.sleepCamera }
   }
 }

@@ -2,6 +2,8 @@ export const config = {
   barCount: 15,
   messagesKept: 40,
   reconnectMs: 1500,
+  disconnectGraceMs: 2500, // a shorter break is not shown
+  cameraLingerMs: 3000, // the camera stays this long after the last face
   noticeMs: 5000,
   nameCardMs: 25000,
   lookLingerMs: 4000, // the camera stays up this long after the robot looks

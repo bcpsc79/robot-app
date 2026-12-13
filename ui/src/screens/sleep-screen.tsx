@@ -13,16 +13,13 @@ export function SleepScreen({ camera, faces, showCamera, onWake }: {
 }) {
   return (
     <main className="flex h-full flex-col gap-3 p-3" onPointerDown={onWake}>
-      {showCamera && camera ? (
-        <CameraView camera={camera} faces={faces} className="min-h-0 flex-1" />
-      ) : (
+      <CameraView camera={showCamera ? camera : ""} faces={faces} className="min-h-0 flex-1">
         <Animation name="idle" className="min-h-0 flex-1" />
-      )}
+      </CameraView>
       <Card className="shrink-0 py-3">
         <CardContent className="flex flex-col items-center gap-1 px-3">
           <ShimmeringText text={strings.wakeWord} className="text-4xl font-semibold"
                           startOnView={false} duration={3} />
-          <p className="text-muted-foreground text-lg">{strings.tapToWake}</p>
         </CardContent>
       </Card>
     </main>
