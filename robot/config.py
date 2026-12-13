@@ -27,7 +27,7 @@ class Config:
     max_drive_seconds: float = 2.0
     camera: int = 0
     follow_faces: bool = True
-    invert_eyes: bool = False
+    invert_eyes: bool = True  # checked on the robot
     eye_gain: float = 1.8
 
     @classmethod
@@ -43,6 +43,6 @@ class Config:
             max_drive_seconds=float(env("MAX_DRIVE_SECONDS", "2")),
             camera=int(env("CAMERA", "0")),
             follow_faces=env("FOLLOW_FACES", "1") == "1",
-            invert_eyes=env("INVERT_EYES", "0") == "1",
+            invert_eyes=env("INVERT_EYES", "1") == "1",
             eye_gain=float(env("EYE_GAIN", "1.8")),
         )

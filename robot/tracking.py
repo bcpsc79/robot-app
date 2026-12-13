@@ -24,7 +24,7 @@ def choose(faces, width, previous=None):
 
 
 def eye_angle(face, width, invert=False, gain=1.0):
-    """Image left is the robot's left, as the camera faces the same way it does."""
+    """`invert` flips the direction; this robot needs it (see Config.invert_eyes)."""
     offset = (face[0] + face[2] / 2) / width * 2 - 1  # -1 image left, +1 image right
     offset = max(-1.0, min(1.0, (-offset if invert else offset) * gain))
     end = EYE_LEFT if offset < 0 else EYE_RIGHT
