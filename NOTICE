@@ -5,6 +5,7 @@ Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 The licence does not cover the following, which keep their own terms:
 
+- firmware/drive/virtual_joystick.h  dondido/virtual-joystick, ISC per its package.json
 - ui/src/components/ui/            MIT, Eleven Labs (LICENSE.elevenlabs-ui.md)
 - ui/src/assets/animations/        see LICENSE.md in that folder
 - ui/src/assets/animations/news.gif

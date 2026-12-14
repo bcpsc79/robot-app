@@ -73,7 +73,7 @@ class Hand:
 class Drive:
     """Text commands. The board stops by itself if we stop sending."""
 
-    STATES = ("estop", "disarmed", "armed", "danger")
+    STATES = ("estop", "disarmed", "armed", "danger", "busy")
     RESEND_SECONDS = 0.3  # one "move" lasts 1 s on the board
 
     def __init__(self, link: Link, max_percent: int, max_seconds: float):
@@ -99,6 +99,7 @@ class Drive:
             if state != "armed":
                 raise BoardError(f"drive is {state}; a person must clear it")
             end = time.monotonic() + seconds
+            state = "armed"
             try:
                 while time.monotonic() < end and not self._cancel.is_set():
                     state = self._command(f"move {speed},{steer}")
@@ -106,7 +107,8 @@ class Drive:
                         raise BoardError(f"drive became {state}")
                     self._cancel.wait(min(self.RESEND_SECONDS, max(0.0, end - time.monotonic())))
             finally:
-                self._command("stop")
+                if state != "busy":  # a person took over; "stop" would disarm them
+                    self._command("stop")
         finally:
             self._busy.release()
 

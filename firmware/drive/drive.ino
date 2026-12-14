@@ -1,5 +1,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
+#include <esp_task_wdt.h>
+#include "virtual_joystick.h"
 
 // WiFi credentials
 const char* ssid = "ESP32_Robot";
@@ -27,12 +29,20 @@ const float DANGER_ACCEL_MS = 1200;
 const float DANGER_DECEL_MS = 500;
 
 const unsigned long LOOP_MS = 20;              // Motor control runs at 50 Hz
-const unsigned long WEB_TIMEOUT_MS = 300;      // Web page sends every 100 ms
+const unsigned long WEB_TIMEOUT_MS = 500;      // Page sends every 100 ms, gives up a request after 250 ms
 const unsigned long SERIAL_TIMEOUT_MS = 1000;  // One serial "move" lasts this long
 const unsigned long LOST_LINK_MS = 2000;       // Silence this long = disarm
 const unsigned long REVERSE_PAUSE_MS = 200;    // Pause at zero before changing direction
 const unsigned long DANGER_IDLE_MS = 30000;    // Unused danger mode switches itself off
+const unsigned long IDLE_DISARM_MS = 60000;    // Armed but not moved this long = disarm
+// Serial is driven by the AI, so it gets tighter limits than a person. Enforced here, not on the Pi.
+const int SERIAL_MAX_SPEED = 57;
+const int SERIAL_MAX_STEER = 57;
+const unsigned long SERIAL_MAX_RUN_MS = 3000;   // Longest unbroken movement
+const unsigned long SERIAL_REST_MS = 1000;      // Stillness needed before the run time resets
+const unsigned long HUMAN_HOLD_MS = 10000;      // Serial cannot arm this long after a person steps in
 const int DEADZONE = 10;                       // Joystick percent treated as zero
+const int WEB_MAX_SPEED = 57;                  // Web page speed limit, percent. Also set in PAGE
 
 const bool INVERT_STEERING = false;  // Set true if the robot turns the wrong way
 
@@ -51,6 +61,11 @@ unsigned long lastMoveAt = 0;
 unsigned long cmdTimeout = WEB_TIMEOUT_MS;
 uint32_t sessionId = 0;
 uint32_t lastSeq = 0;
+bool webEstop = false;      // Set by a person: serial cannot reset it
+bool humanStepped = false;
+unsigned long humanAt = 0;
+unsigned long serialRunAt = 0;    // Start of the current serial movement
+unsigned long serialMovedAt = 0;
 
 // Current wheel output, -255..255. Index 0 = left, 1 = right. Motor task only.
 float actual[2] = {0, 0};
@@ -76,6 +91,34 @@ void armLocked(unsigned long timeout) {
   armed = true;
   cmdTimeout = timeout;
   lastCmdAt = millis();
+  lastMoveAt = lastCmdAt;
+}
+
+// A person on the web page stopped or took over the robot
+void humanLocked() {
+  humanStepped = true;
+  humanAt = millis();
+}
+
+void webEstopLocked() {
+  webEstop = true;
+  humanLocked();
+  estopLocked();
+}
+
+void webDisarmLocked() {
+  if (armed && sessionId == 0) humanLocked();
+  disarmLocked();
+}
+
+void webResetLocked() {
+  estopLatched = false;
+  webEstop = false;
+}
+
+bool serialMayArm() {
+  if (estopLatched || (armed && sessionId != 0)) return false;
+  return !humanStepped || millis() - humanAt >= HUMAN_HOLD_MS;
 }
 
 void commandLocked(int speed, int steer) {
@@ -87,6 +130,21 @@ void commandLocked(int speed, int steer) {
   } else {
     lastMoveAt = lastCmdAt;
   }
+}
+
+void serialMoveLocked(int speed, int steer) {
+  speed = constrain(speed, -SERIAL_MAX_SPEED, SERIAL_MAX_SPEED);
+  steer = constrain(steer, -SERIAL_MAX_STEER, SERIAL_MAX_STEER);
+  if (abs(speed) > DEADZONE) {
+    unsigned long now = millis();
+    if (now - serialMovedAt >= SERIAL_REST_MS) serialRunAt = now;
+    if (now - serialRunAt >= SERIAL_MAX_RUN_MS) {
+      disarmLocked();
+      return;
+    }
+    serialMovedAt = now;
+  }
+  commandLocked(speed, steer);
 }
 
 const char* stateText() {
@@ -161,16 +219,23 @@ void updateMotors() {
   unsigned long now = millis();
   unsigned long silent = now - lastCmdAt;
 
-  if (armed && silent > LOST_LINK_MS) {
+  if (armed && (silent > LOST_LINK_MS || now - lastMoveAt > IDLE_DISARM_MS)) {
     disarmLocked();
   } else if (armed && silent > cmdTimeout) {
     cmdSpeed = 0;
     cmdSteer = 0;
     needNeutral = true;
   }
+  if (armed && sessionId == 0) {
+    if (abs(cmdSpeed) > DEADZONE) {
+      if (now - serialRunAt >= SERIAL_MAX_RUN_MS) disarmLocked();
+      else serialMovedAt = now;
+    }
+  }
   if (dangerMode && now - lastMoveAt > DANGER_IDLE_MS) dangerMode = false;
 
   bool cut = estopLatched;
+  bool off = !armed;
   bool danger = dangerMode;
   int speed = (armed && !needNeutral) ? cmdSpeed : 0;
   int steer = cmdSteer;
@@ -186,6 +251,8 @@ void updateMotors() {
   float revMax = danger ? DANGER_REV_MAX : NORMAL_REV_MAX;
   float accelStep = fwdMax * LOOP_MS / (danger ? DANGER_ACCEL_MS : NORMAL_ACCEL_MS);
   float decelStep = fwdMax * LOOP_MS / (danger ? DANGER_DECEL_MS : NORMAL_DECEL_MS);
+  // Disarmed (also lost link) brakes at the fastest rate, even from danger speed
+  if (off) decelStep = DANGER_FWD_MAX * LOOP_MS / DANGER_DECEL_MS;
 
   float throttle = shapeInput(speed);
   throttle *= throttle >= 0 ? fwdMax : revMax;
@@ -203,8 +270,10 @@ void updateMotors() {
 
 // Separate task, so a slow web request cannot stall the watchdog
 void motorTask(void*) {
+  esp_task_wdt_add(nullptr);  // A stuck motor task reboots the board, which stops the motors
   TickType_t wake = xTaskGetTickCount();
   for (;;) {
+    esp_task_wdt_reset();
     updateMotors();
     vTaskDelayUntil(&wake, pdMS_TO_TICKS(LOOP_MS));
   }
@@ -213,105 +282,214 @@ void motorTask(void*) {
 // ================= WEB PAGE =================
 const char PAGE[] PROGMEM = R"rawliteral(
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>Robot Drive</title>
 <style>
-body{text-align:center;background:#f2f2f2;font-family:Arial;padding:10px;user-select:none;-webkit-user-select:none;}
-body.danger{background:#5a0000;color:#fff;}
-button{font-size:16px;font-weight:bold;padding:14px 22px;margin:6px;border:none;border-radius:10px;touch-action:none;}
-#estop{background:red;color:#fff;font-size:22px;width:90%;padding:20px;}
-#dangerBtn{background:#ff9800;color:#000;}
-canvas{background:#ddd;border-radius:10px;touch-action:none;margin:8px;}
-#state{font-size:20px;font-weight:bold;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:#0f1216;color:#e8eaed;font-family:system-ui,Arial,sans-serif;padding:12px;max-width:560px;margin:auto;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;touch-action:none;}
+body.danger{background:#3a0d0d;}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;font-size:14px;}
+#link{display:flex;align-items:center;gap:6px;color:#9aa0a6;}
+#dot{width:10px;height:10px;border-radius:50%;background:#e5484d;}
+#dot.ok{background:#30a46c;}
+#dot.slow{background:#f5a623;}
+button{font:600 15px system-ui,Arial,sans-serif;color:#e8eaed;background:#2d333b;border:0;border-radius:12px;padding:14px;touch-action:none;}
+button:disabled{opacity:.35;}
+.row{display:flex;gap:8px;margin-bottom:8px;}
+.row button{flex:1;}
+#estop{width:100%;background:#e5484d;color:#fff;font-size:22px;padding:20px;margin-bottom:8px;}
+#arm{background:#1f7a4d;}
+#dangerBtn{width:100%;background:#4a3310;}
+.sticks>div{text-align:center;background:#ffe8cc;color:#1b1b1b;border-radius:10px;padding:14px 4px;}
+virtual-joystick{--radius:65px;margin:auto;}
+/* The component demo's "Custom Transition" style */
+.bounce::part(joystick),
+.bounce::part(joystick):before,
+.bounce::part(joystick):after{border-radius:14px;}
+.bounce::part(joystick):after{transition-timing-function:cubic-bezier(.17,.67,.52,1.48);}
+.bounce::part(active):after{transition-timing-function:ease;}
+.sticks b{display:block;font-size:26px;margin-top:8px;}
+.sticks span{font-size:13px;}
+body:not(.live) .sticks{opacity:.35;}
+footer{color:#9aa0a6;font-size:12px;text-align:center;margin-top:12px;}
+#state{display:flex;width:max-content;max-width:65%;align-items:center;gap:7px;font-size:13px;font-weight:600;padding:5px 12px;border-radius:999px;border:1px solid #3b424c;color:#c9ced6;cursor:default;}
+#state:before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor;}
+#state.armed{color:#4ade80;border-color:#1f7a4d;}
+#state.danger{color:#fbbf24;border-color:#b45309;}
+#state.busy,#state.serial{color:#93c5fd;border-color:#2b4a8b;}
+#state.estop,#state.offline{color:#fca5a5;border-color:#991b1b;}
+#panel{display:flex;flex-direction:column;}
+.sticks{display:contents;}
+main{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+#panel{grid-column:1/3;}
+.sticks>div{margin-top:8px;}
+#rotate{display:none;}
+@media (max-height:460px){footer{display:none;}}
+@media (orientation:landscape){
+body{max-width:900px;}
+main{grid-template-columns:170px minmax(0,1fr) 170px;align-items:stretch;}
+#panel{grid-column:2;grid-row:1;}
+.sticks>div{grid-row:1;margin:0;display:flex;flex-direction:column;justify-content:center;}
+#left{grid-column:1;}
+#right{grid-column:3;}
+}
+@media (orientation:portrait) and (pointer:coarse){
+.sticks>div,.row,#dangerBtn,footer{display:none;}
+#rotate{display:block;text-align:center;padding:60px 20px;font-size:18px;}
+}
 </style>
 </head>
 <body>
-<button id="estop">EMERGENCY STOP</button>
-<div id="state">DISARMED</div>
-<div>
-<button id="arm">ARM</button>
-<button id="disarm">DISARM</button>
-<button id="reset">RESET E-STOP</button>
+<header><strong>Robot Drive</strong><div id="state">Connecting</div><div id="link"><div id="dot"></div><span id="ping">connecting</span></div></header>
+<div id="rotate">Turn your phone sideways to drive</div>
+<main>
+<div id="panel">
+<button id="estop">Emergency stop</button>
+<div class="row">
+<button id="arm">Arm</button>
+<button id="disarm">Disarm</button>
+<button id="reset">Reset e-stop</button>
 </div>
-<div><button id="dangerBtn">HOLD 2s: DANGER MODE</button></div>
-<div>
-<canvas id="speed" width="120" height="260"></canvas>
-<canvas id="steer" width="260" height="120"></canvas>
+<button id="dangerBtn">Hold 2s: danger mode</button>
 </div>
-<div>Speed <span id="sp">0</span>% | Steer <span id="st">0</span>%</div>
+<div class="sticks">
+<div id="left"><virtual-joystick id="drive" data-lock="x" data-shape="box" class="bounce"></virtual-joystick><b id="sp">0</b><span>speed %</span></div>
+<div id="right"><virtual-joystick id="turn" data-lock="y" data-shape="box" class="bounce"></virtual-joystick><b id="st">0</b><span>steer %</span></div>
+</div>
+</main>
+<footer>Keyboard: W S or up/down drive, A D or left/right steer, Space emergency stop, Esc disarm</footer>
 
+<script src="/virtual-joystick.js"></script>
 <script>
 const $=id=>document.getElementById(id);
-let sid=0,seq=0,busy=false,state='disarmed';
-const value={speed:0,steer:0};
+const MAX_SPEED=57;      // must match WEB_MAX_SPEED
+const STALE_MS=500;      // must match WEB_TIMEOUT_MS
+const KEY_START=15;      // speed at first key press, just above the board's deadzone
+const KEY_RAMP_MS=2000;  // holding the key this long reaches MAX_SPEED
+const stick={speed:0,steer:0};
+const keys=new Set();
+const pointers=new Set();
+let sid=0,seq=0,busy=false,state='offline',lastOk=0,keyDir=0,keySince=0;
 
-function show(s){
-  state=s;
-  const names={estop:'E-STOP ACTIVE',disarmed:'DISARMED',armed:'ARMED',danger:'DANGER MODE',offline:'NO CONNECTION'};
-  $('state').innerText=names[s]||s;
-  document.body.className=s==='danger'?'danger':'';
-  $('dangerBtn').innerText=s==='danger'?'DANGER OFF':'HOLD 2s: DANGER MODE';
+function values(){
+  const k=(a,b)=>keys.has(a)||keys.has(b)?1:0;
+  const dir=k('KeyW','ArrowUp')-k('KeyS','ArrowDown');
+  if(dir!==keyDir){keyDir=dir;keySince=performance.now();}  // a new direction starts slow again
+  if(!keys.size) return stick;  // held keys win over the sticks
+  const held=(performance.now()-keySince)/KEY_RAMP_MS;
+  return {speed:dir*Math.round(Math.min(MAX_SPEED,KEY_START+(MAX_SPEED-KEY_START)*held)),
+          steer:(k('KeyD','ArrowRight')-k('KeyA','ArrowLeft'))*100};
+}
+function draw(){
+  const v=values();
+  $('sp').textContent=v.speed;
+  $('st').textContent=v.steer;
 }
 
-async function call(url){
+function bind(id,name,axis,scale){
+  const el=$(id);
+  const read=()=>{
+    const d=el.dataset,f=Math.min(1,Number(d.force)||0),r=Number(d.radian)||0;
+    stick[name]=Math.round(f*(axis==='x'?Math.cos(r):Math.sin(r))*scale)||0;
+    draw();
+  };
+  ['joystickdown','joystickmove','joystickup'].forEach(n=>el.addEventListener(n,read));
+}
+bind('drive','speed','y',MAX_SPEED);
+bind('turn','steer','x',100);
+
+// The component only lets go on pointerup, so send one for every lost pointer
+function release(id){
+  pointers.delete(id);
+  document.dispatchEvent(new PointerEvent('pointerup',{pointerId:id}));
+}
+document.addEventListener('pointerdown',e=>pointers.add(e.pointerId));
+document.addEventListener('pointerup',e=>pointers.delete(e.pointerId));
+document.addEventListener('pointercancel',e=>release(e.pointerId));
+function letGo(){
+  [...pointers].forEach(release);
+  keys.clear();
+  stick.speed=stick.steer=0;
+  draw();
+}
+
+const NAMES={estop:'E-stop active',disarmed:'Disarmed',armed:'Armed',danger:'Danger mode',busy:'In use by another device',serial:'AI driving, Arm to take over',offline:'No connection'};
+function show(s){
+  if(s!==state&&s!=='armed'&&s!=='danger') letGo();
+  state=s;
+  const live=s==='armed'||s==='danger';
+  $('state').textContent=NAMES[s]||s;
+  $('state').className=s;
+  document.body.classList.toggle('danger',s==='danger');
+  document.body.classList.toggle('live',live);
+  $('arm').disabled=s!=='disarmed'&&s!=='serial';
+  $('reset').disabled=s!=='estop';
+  $('disarm').disabled=!live;
+  $('dangerBtn').disabled=!live;
+  $('dangerBtn').textContent=s==='danger'?'Danger off':'Hold 2s: danger mode';
+}
+
+async function call(url,ms=250){
   const abort=new AbortController();
-  const timer=setTimeout(()=>abort.abort(),250);
+  const timer=setTimeout(()=>abort.abort(),ms);
   try{
     const r=await fetch(url,{signal:abort.signal,cache:'no-store'});
-    return await r.text();
+    return r.ok?(await r.text()):null;
   }catch(e){return null;}
   finally{clearTimeout(timer);}
 }
 
-// Heartbeat: always send, even when the value is zero. One request at a time.
+// Heartbeat: always send, even when the values are zero. One request at a time.
 setInterval(async()=>{
+  // Silent too long: the board has stopped, so let go of everything here too
+  if(lastOk&&performance.now()-lastOk>STALE_MS){
+    lastOk=0;
+    show('offline');
+    $('dot').className='';
+    $('ping').textContent='lost';
+  }
+  if(keys.size) draw();
   if(busy) return;
   busy=true;
-  const r=sid
-    ? await call(`/drive?sid=${sid}&seq=${++seq}&speed=${value.speed}&steer=${value.steer}`)
+  const v=values(),mine=sid,start=performance.now();
+  const r=mine
+    ? await call(`/drive?sid=${mine}&seq=${++seq}&speed=${v.speed}&steer=${v.steer}`)
     : await call('/status');
-  show(r===null?'offline':r);
   busy=false;
+  if(r===null||!NAMES[r]) return;
+  lastOk=performance.now();
+  const ms=Math.round(lastOk-start);
+  $('dot').className=ms>150?'slow':'ok';
+  $('ping').textContent=ms+' ms';
+  if(mine!==sid) return;  // armed or disarmed while this was in flight
+  if(r==='disarmed'||r==='estop') sid=0;
+  // Without a session this page does not control the robot
+  show(!sid&&(r==='armed'||r==='danger')?'busy':r);
 },100);
 
-function joystick(name,vertical){
-  const c=$(name),g=c.getContext('2d');
-  const half=vertical?c.height/2:c.width/2,range=half-30;
-  let pointer=null;
-  function draw(){
-    g.clearRect(0,0,c.width,c.height);
-    const offset=value[name]/100*range;
-    g.beginPath();
-    g.arc(c.width/2+(vertical?0:offset),c.height/2-(vertical?offset:0),28,0,Math.PI*2);
-    g.fillStyle=vertical?'#4CAF50':'#2196F3';
-    g.fill();
-    $(vertical?'sp':'st').innerText=value[name];
-  }
-  function move(e){
-    const r=c.getBoundingClientRect();
-    const d=vertical?half-(e.clientY-r.top):(e.clientX-r.left)-half;
-    value[name]=Math.round(Math.max(-1,Math.min(1,d/range))*100);
-    draw();
-  }
-  function release(){pointer=null;value[name]=0;draw();}
-  c.addEventListener('pointerdown',e=>{pointer=e.pointerId;c.setPointerCapture(pointer);move(e);});
-  c.addEventListener('pointermove',e=>{if(e.pointerId===pointer)move(e);});
-  ['pointerup','pointercancel','lostpointercapture'].forEach(n=>c.addEventListener(n,release));
-  draw();
+function estop(){
+  sid=0;
+  letGo();
+  show('estop');
+  // Repeat until the board answers
+  const send=async n=>{if(await call('/estop',500)===null&&n>0)send(n-1);};
+  send(10);
 }
-joystick('speed',true);
-joystick('steer',false);
+async function arm(){
+  letGo();
+  const r=await call('/arm',1000);
+  if(r==='busy') show('busy');
+  else if(r&&/^\d+$/.test(r)){sid=r;seq=0;show('armed');}
+}
+function disarm(){sid=0;letGo();call('/disarm',1000);}
 
-$('estop').addEventListener('pointerdown',()=>{show('estop');call('/estop');});
-$('reset').onclick=()=>call('/reset');
-$('arm').onclick=async()=>{
-  const r=await call('/arm');
-  if(r && r!=='estop'){sid=r;seq=0;}
-};
-$('disarm').onclick=()=>{sid=0;call('/disarm');};
+$('estop').addEventListener('pointerdown',estop);
+$('arm').onclick=arm;
+$('disarm').onclick=disarm;
+$('reset').onclick=()=>call('/reset',1000);
 
 // Danger mode needs a deliberate 2 second hold. Turning it off is one tap.
 let hold=null;
@@ -321,14 +499,34 @@ $('dangerBtn').addEventListener('pointerdown',()=>{
 });
 ['pointerup','pointerleave','pointercancel'].forEach(n=>$('dangerBtn').addEventListener(n,()=>clearTimeout(hold)));
 
+const DRIVE_KEYS=['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowLeft','ArrowDown','ArrowRight'];
+document.addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();estop();return;}
+  if(e.code==='Escape'){disarm();return;}
+  if(e.ctrlKey||e.metaKey||e.altKey||!DRIVE_KEYS.includes(e.code)) return;
+  e.preventDefault();
+  if(e.repeat) return;  // after a forced let go the key must be pressed again
+  keys.add(e.code);
+  draw();
+});
+document.addEventListener('keyup',e=>{
+  if(e.code==='Space') e.preventDefault();  // else it clicks the focused button
+  if(keys.delete(e.code)) draw();
+});
+
 // Leaving the page stops and disarms
 function leave(){
+  letGo();
   if(!sid) return;
   sid=0;
   fetch('/disarm',{keepalive:true});
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();});
 window.addEventListener('pagehide',leave);
+window.addEventListener('blur',letGo);
+window.addEventListener('orientationchange',letGo);
+document.addEventListener('contextmenu',e=>e.preventDefault());
+show('offline');
 </script>
 </body>
 </html>
@@ -336,7 +534,8 @@ window.addEventListener('pagehide',leave);
 
 // ================= WEB HANDLERS =================
 void sendState() {
-  server.send(200, "text/plain", stateText());
+  // "serial" tells the page the AI is driving and may be taken over
+  server.send(200, "text/plain", armed && sessionId == 0 ? "serial" : stateText());
 }
 
 bool fromController() {
@@ -344,13 +543,19 @@ bool fromController() {
          strtoul(server.arg("sid").c_str(), nullptr, 10) == sessionId;
 }
 
-// Newest ARM takes over; the previous page is ignored from then on
+// One controller at a time: ARM is refused until the current one disarms or goes silent.
+// E-stop and disarm are accepted from anyone.
 void handleArm() {
   if (estopLatched) {
     sendState();
     return;
   }
+  if (armed && sessionId != 0) {  // Another page. The AI (serial) can always be taken over
+    server.send(200, "text/plain", "busy");
+    return;
+  }
   portENTER_CRITICAL(&lock);
+  if (armed) humanLocked();
   armLocked(WEB_TIMEOUT_MS);
   sessionId = esp_random() | 1;
   lastSeq = 0;
@@ -362,7 +567,7 @@ void handleDrive() {
   if (fromController() && server.hasArg("seq") && server.hasArg("speed") && server.hasArg("steer")) {
     uint32_t seq = strtoul(server.arg("seq").c_str(), nullptr, 10);
     if (seq > lastSeq) {  // Ignore old or repeated messages
-      int speed = server.arg("speed").toInt();
+      int speed = constrain((int)server.arg("speed").toInt(), -WEB_MAX_SPEED, WEB_MAX_SPEED);
       int steer = server.arg("steer").toInt();
       portENTER_CRITICAL(&lock);
       lastSeq = seq;
@@ -399,6 +604,11 @@ void runSerialCommand(String cmd) {
 
   if (cmd == "status") {
     // Printed below
+  } else if (cmd == "arm" && !estopLatched && !serialMayArm()) {
+    Serial.println("busy");  // A person is in control, or just was
+    return;
+  } else if (cmd == "reset" && webEstop) {
+    // A person pressed E-stop: only the web page can reset it
   } else if (cmd == "estop" || cmd == "stop" || cmd == "arm" || cmd == "reset") {
     portENTER_CRITICAL(&lock);
     if (cmd == "estop") estopLocked();
@@ -410,14 +620,19 @@ void runSerialCommand(String cmd) {
       needNeutral = false;
     }
     portEXIT_CRITICAL(&lock);
-  } else if (cmd.startsWith("move ") && cmd.indexOf(',') != -1) {
-    if (!armed || sessionId != 0) {
-      Serial.println("Type 'arm' first");
+  } else if (cmd.startsWith("move ")) {
+    int speed, steer;
+    char extra;
+    if (sscanf(cmd.c_str() + 5, "%d,%d%c", &speed, &steer, &extra) != 2) {
+      Serial.println("Bad move");
       return;
     }
-    int comma = cmd.indexOf(',');
+    if (!armed || sessionId != 0) {
+      Serial.println(armed ? "busy" : stateText());
+      return;
+    }
     portENTER_CRITICAL(&lock);
-    commandLocked(cmd.substring(5, comma).toInt(), cmd.substring(comma + 1).toInt());
+    serialMoveLocked(speed, steer);
     portEXIT_CRITICAL(&lock);
   } else {
     Serial.println("Commands: arm | move <speed%,steer%> | stop | estop | reset | status");
@@ -428,13 +643,17 @@ void runSerialCommand(String cmd) {
 
 void checkSerial() {
   static String line;
+  static bool tooLong = false;
   while (Serial.available()) {
     char c = Serial.read();
     if (c == '\n' || c == '\r') {
-      if (line.length() > 0) runSerialCommand(line);
+      if (line.length() > 0 && !tooLong) runSerialCommand(line);
       line = "";
+      tooLong = false;
     } else if (line.length() < 32) {
       line += c;
+    } else {
+      tooLong = true;
     }
   }
 }
@@ -451,31 +670,41 @@ void setup() {
   Serial.begin(115200);
   xTaskCreatePinnedToCore(motorTask, "motors", 4096, nullptr, 3, nullptr, 1);
 
-  WiFi.softAP(ssid, password);
-  Serial.print("WiFi AP started, IP: ");
-  Serial.println(WiFi.softAPIP());
+  if (WiFi.softAP(ssid, password)) {
+    Serial.print("WiFi AP started, IP: ");
+    Serial.println(WiFi.softAPIP());
+  } else {
+    Serial.println("WiFi AP failed, serial control only");
+  }
 
-  server.on("/", []() { server.send_P(200, "text/html", PAGE); });
+  server.on("/", []() {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send_P(200, "text/html", PAGE);
+  });
+  server.on("/virtual-joystick.js", []() {
+    server.sendHeader("Cache-Control", "no-store");
+    server.send_P(200, "application/javascript", VIRTUAL_JOYSTICK_JS);
+  });
   server.on("/arm", handleArm);
   server.on("/drive", handleDrive);
   server.on("/danger", handleDanger);
   server.on("/status", sendState);
   server.on("/disarm", []() {
     portENTER_CRITICAL(&lock);
-    disarmLocked();
+    webDisarmLocked();
     portEXIT_CRITICAL(&lock);
     sendState();
   });
   server.on("/estop", []() {
     portENTER_CRITICAL(&lock);
-    estopLocked();
+    webEstopLocked();
     portEXIT_CRITICAL(&lock);
     Serial.println("EMERGENCY STOP");
     sendState();
   });
   server.on("/reset", []() {
     portENTER_CRITICAL(&lock);
-    estopLatched = false;
+    webResetLocked();
     portEXIT_CRITICAL(&lock);
     sendState();
   });

@@ -38,6 +38,16 @@ class RobotTest(unittest.TestCase):
         self.robot.hand.gesture("peace")
         self.assertEqual(self.boards["hand"].received, ["peace"])
 
+    def test_drive_leaves_a_person_in_control(self):
+        sent = []
+        def command(line):
+            sent.append(line)
+            return "armed" if line == "arm" else "busy"
+        self.robot.drive._command = command
+        with self.assertRaises(BoardError):
+            self.robot.drive.move(20, 0, 0.1)
+        self.assertNotIn("stop", sent)
+
     def test_drive_is_limited_and_ends_with_stop(self):
         self.robot.drive.move(100, -100, 0.1)
         sent = self.boards["drive"].received
