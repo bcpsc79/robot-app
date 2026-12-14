@@ -10,6 +10,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -29,15 +30,21 @@ FIRST_WAIT, LONGEST_WAIT = 5, 60  # seconds before starting again
 
 def environment() -> dict:
     env = dict(os.environ, PYTHONPATH=str(ROOT / "deps"), PYTHONUNBUFFERED="1")
+    env["SCREEN_APP"] = "0"  # the screen is opened and watched here, not by the agent
     env.setdefault("LOGURU_LEVEL", "INFO")  # DEBUG logs everything said
     return env
 
 
 def problems() -> list[str]:
     """What would stop the robot from starting."""
-    found = []
     if not os.environ.get("GOOGLE_API_KEY"):
-        found.append("GOOGLE_API_KEY is empty: set it in .env")
+        return ["GOOGLE_API_KEY is empty: set it in .env"]
+    return []
+
+
+def broken_imports() -> list[str]:
+    """Why the program does not load. Takes seconds, so not done at every start."""
+    found = []
     test = subprocess.run([sys.executable, "-c", "import " + ", ".join(MODULES)], cwd=ROOT,
                           env=environment(), capture_output=True, text=True)
     if test.returncode:
@@ -67,21 +74,54 @@ def screen_program() -> str | None:
         return None
 
 
-def open_screen() -> None:
-    """Open the chest screen at once; it says "Starting" until the robot is up.
-    The agent's own try to open it then finds it already there."""
-    program = screen_program()
-    built = (ROOT / "ui" / "dist" / "index.html").exists()
-    if os.environ.get("SCREEN", "1") == "1" and program and built:
-        subprocess.Popen([program, str(ROOT / "ui")], start_new_session=True,
-                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                         stderr=subprocess.DEVNULL)
+class ScreenApp:
+    """The chest screen window. Closing it (Alt+F4) stops the whole robot; if it
+    crashes it is opened again. It opens at once and says "Starting" until the
+    robot is up."""
+
+    def __init__(self, on_closed, command=None, retry_seconds: float = 3.0):
+        self._on_closed, self._command, self._retry = on_closed, command, retry_seconds
+        self._app, self._stopped = None, threading.Event()
+
+    def open(self) -> None:
+        if not self._command:
+            program = screen_program()
+            built = (ROOT / "ui" / "dist" / "index.html").exists()
+            if os.environ.get("SCREEN", "1") != "1" or not program or not built:
+                return
+            self._command = [program, str(ROOT / "ui")]
+        threading.Thread(target=self._keep_open, daemon=True).start()
+
+    def _keep_open(self) -> None:
+        while not self._stopped.is_set():
+            try:
+                self._app = subprocess.Popen(
+                    self._command, start_new_session=True, stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError:
+                return  # the robot works without its screen
+            code = self._app.wait()
+            if code == 0 and not self._stopped.is_set():
+                self._on_closed()
+                return
+            self._stopped.wait(self._retry)
+
+    def close(self) -> None:
+        self._stopped.set()
+        app = self._app
+        if app and app.poll() is None:
+            app.terminate()
+            try:
+                app.wait(5)
+            except subprocess.TimeoutExpired:
+                app.kill()
 
 
-def close_screens() -> None:
+def screen_processes() -> list[int]:
     program, ui = screen_program(), str(ROOT / "ui")
+    found = []
     if not program:
-        return
+        return found
     for entry in Path("/proc").iterdir():
         try:
             # Electron rewrites its command line, so go by the program file
@@ -89,9 +129,25 @@ def close_screens() -> None:
                 continue
             line = (entry / "cmdline").read_bytes().replace(b"\0", b" ").strip()
             if line.endswith(os.fsencode(f" {ui}")):  # not its helper processes
-                os.kill(int(entry.name), signal.SIGTERM)
+                found.append(int(entry.name))
         except (OSError, ValueError):
             pass  # not a process, not ours to read, or gone already
+    return found
+
+
+def close_screens() -> None:
+    """Close screens left over from before, and wait: a new one would give way to them."""
+    for sign in (signal.SIGTERM, signal.SIGKILL):
+        found = screen_processes()
+        for pid in found:
+            try:
+                os.kill(pid, sign)
+            except ProcessLookupError:
+                pass
+        for _ in range(30):
+            if not screen_processes():
+                return
+            time.sleep(0.1)
 
 
 def tell(text: str) -> None:
@@ -138,13 +194,20 @@ def end(child: subprocess.Popen) -> None:
     child.wait()
 
 
-def run(command=None) -> None:
+def run(command=None, screen=None) -> None:
     log = logger()
     for sign in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(sign, stop_asked)
     command = command or [sys.executable, "-m", "agent.main"]
     wait, child = FIRST_WAIT, None
+
+    def closed():
+        log.info("the screen was closed")
+        os.kill(os.getpid(), signal.SIGTERM)
+
+    screen = screen or ScreenApp(closed)
     try:
+        screen.open()
         while True:
             started = time.monotonic()
             child = subprocess.Popen(command, cwd=ROOT, env=environment(), text=True,
@@ -157,6 +220,9 @@ def run(command=None) -> None:
             end(child)
             if time.monotonic() - started > LONGEST_WAIT:
                 wait = FIRST_WAIT
+            elif code:
+                for text in broken_imports():
+                    log.info(f"PROBLEM: {text}")
             log.info(f"the robot stopped (code {code}); starting again in {wait} s")
             time.sleep(wait)
             wait = min(wait * 2, LONGEST_WAIT)
@@ -164,9 +230,9 @@ def run(command=None) -> None:
         log.info("stopping")
         for sign in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
             signal.signal(sign, signal.SIG_IGN)  # let it finish shutting down
+        screen.close()
         if child:
             end(child)
-        close_screens()
 
 
 def main(action: str = "run") -> int:
@@ -179,38 +245,45 @@ def main(action: str = "run") -> int:
     except BlockingIOError:
         running = True
 
+    def stop_running():
+        lock.seek(0)
+        try:
+            os.kill(int(lock.read()), signal.SIGTERM)
+        except (ProcessLookupError, ValueError):
+            pass  # it is on its way out
+        fcntl.flock(lock, fcntl.LOCK_EX)  # returns once it has gone
+
     if action == "stop":
         if not running:
             print("The robot is not running.")
             return 0
-        lock.seek(0)
-        os.kill(int(lock.read()), signal.SIGTERM)
-        fcntl.flock(lock, fcntl.LOCK_EX)  # returns once it has gone
+        stop_running()
         print("Stopped.")
         return 0
 
     if action == "run":
-        open_screen()
-        if running:
-            print("The robot is already running. ./start.sh stop ends it.")
-            return 0
+        if running:  # starting it again is how to get a stuck robot going
+            print("The robot is running already; restarting it.")
+            stop_running()
+        lock.truncate(0)  # at once, so that it can be stopped from here on
+        lock.write(str(os.getpid()))
+        lock.flush()
+        close_screens()
 
     found = problems()
+    if action == "check":
+        found += broken_imports()
     for text in found:
         print(f"PROBLEM: {text}")
     for text in warnings():
         print(f"warning: {text}")
     if found:
         if action == "run":
-            close_screens()
             tell("The robot cannot start.\n\n" + "\n".join(found))
         return 1
     if action == "check":
         print("Ready.")
         return 0
-    lock.truncate(0)
-    lock.write(str(os.getpid()))
-    lock.flush()
     run()
     return 0
 

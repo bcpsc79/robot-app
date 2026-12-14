@@ -1,5 +1,6 @@
 // The window around the screen app. Ctrl+Q closes it, F11 toggles fullscreen.
-const { app, BrowserWindow, powerSaveBlocker } = require("electron")
+// In production, closing it stops the robot (deploy/supervise.py).
+const { app, BrowserWindow, powerSaveBlocker, session } = require("electron")
 const fs = require("node:fs")
 const path = require("node:path")
 
@@ -18,6 +19,7 @@ app.commandLine.appendSwitch("ozone-platform-hint", "auto")
 if (!app.requestSingleInstanceLock()) app.exit(0)
 
 app.whenReady().then(() => {
+  session.defaultSession.setSpellCheckerEnabled(false)
   powerSaveBlocker.start("prevent-display-sleep")
   const window = new BrowserWindow({
     width: 800,
@@ -27,7 +29,8 @@ app.whenReady().then(() => {
     frame: !kiosk,
     autoHideMenuBar: true,
     backgroundColor: background,
-    webPreferences: { sandbox: true, contextIsolation: true },
+    // spellcheck would download a dictionary from Google
+    webPreferences: { sandbox: true, contextIsolation: true, spellcheck: false },
   })
   window.removeMenu()
   window.webContents.on("before-input-event", (event, input) => {
