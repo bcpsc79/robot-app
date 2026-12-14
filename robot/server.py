@@ -8,6 +8,7 @@ import asyncio
 import dataclasses
 import os
 import sys
+import threading
 
 from mcp.server.mcpserver import MCPServer
 
@@ -53,7 +54,10 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
     @server.tool(description="Turn the eyes. 60 is right, 100 is straight ahead, 130 is left.")
     async def look(angle: int) -> str:
         tracker.pause(LOOK_SECONDS)
-        return await within(robot.face.look, angle, done="Looking there")
+        result = await within(robot.face.look, angle)
+        if isinstance(result, str):  # it failed
+            return result
+        return f"Eyes at {result}" + ("" if result == angle else ", as far as they go")
 
     @server.tool(description="Let the eyes wander naturally.")
     async def look_around() -> str:
@@ -200,6 +204,8 @@ def main() -> None:
         robot = Robot(config, fake_opener({k: FakeBoard(k) for k in ("face", "hand", "drive")}))
     else:
         robot = Robot(config)
+    # In the background: the agent is waiting for the tool list
+    threading.Thread(target=robot.connect, args=(log,), daemon=True).start()
     tracker = FaceTracker(robot)
     tracker.following = config.follow_faces
     watching = (config.follow_faces or config.allow_remember or config.allow_see

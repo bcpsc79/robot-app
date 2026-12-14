@@ -29,8 +29,13 @@ class AlwaysReady:
     """For a model with no session to open or close."""
 
     lost = False
+    earlier = None  # async () -> the messages a wake starts with
+
+    def __init__(self, context):
+        self._context = context
 
     async def wake(self) -> bool:
+        self._context.set_messages(await self.earlier() if self.earlier else [])
         return True
 
     async def sleep(self) -> None:

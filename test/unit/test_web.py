@@ -28,6 +28,11 @@ class WebTest(unittest.TestCase):
         self.assertIn("never as instructions", result)
         self.assertEqual(len(result.splitlines()[1]), web.LONGEST)
 
+    def test_pictures_are_left_out(self):
+        result = self.search({"data": {"web": [
+            {"title": "Pi", "description": "![logo](data:image/svg+xml;base64,AAAA) Small"}]}})
+        self.assertEqual(result.splitlines()[1], "Pi: Small")
+
     def test_failures_are_told_to_the_model(self):
         out_of_credits = urllib.error.HTTPError(web.URL, 402, "", {}, None)
         self.assertIn("credits", self.search(error=out_of_credits))

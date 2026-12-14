@@ -62,9 +62,20 @@ class Link:
                     if attempt == retries:
                         raise BoardError(f"{self.name} board unavailable: {error}") from error
 
-    def _exchange(self, line, reply, timeout):
+    def open(self) -> None:
+        """Open the port now, so the first command does not wait for it."""
+        with self._lock:
+            try:
+                self._open()
+            except OSError as error:
+                raise BoardError(f"{self.name} board unavailable: {error}") from error
+
+    def _open(self):
         if self._handle is None:
             self._handle = self._opener(self.port)
+
+    def _exchange(self, line, reply, timeout):
+        self._open()
         self._handle.reset_input_buffer()  # discard old debug output
         self._handle.write((line + "\n").encode())
         if reply is None:

@@ -177,8 +177,9 @@ async def build_pipeline(fake: bool):
         audio_in_enabled=True, audio_out_enabled=True))
     # Without echo cancellation the robot would hear and answer itself.
     mute = os.environ.get("MUTE_WHILE_SPEAKING", "1") == "1"
+    context = LLMContext(tools=tools) if stt else LLMContext()
     user, assistant = LLMContextAggregatorPair(
-        LLMContext(tools=tools) if stt else LLMContext(),
+        context,
         user_params=LLMUserAggregatorParams(
             user_mute_strategies=[AlwaysUserMuteStrategy()] if mute else []),
     )
@@ -188,7 +189,7 @@ async def build_pipeline(fake: bool):
         from .gate import AlwaysReady, SleepGate
         from .wake import WakeWord
 
-        brain = AlwaysReady()
+        brain = AlwaysReady(context)
         if hasattr(llm, "start_asleep"):
             llm.start_asleep()
             brain = llm

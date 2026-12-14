@@ -1,8 +1,8 @@
 """Owns every board. The only code that touches serial ports."""
 
-from .boards import Drive, Face, Hand
+from .boards import EYE_CENTER, Drive, Face, Hand
 from .config import Config
-from .link import Link, open_serial
+from .link import BoardError, Link, open_serial
 
 
 class Robot:
@@ -20,6 +20,21 @@ class Robot:
     def gesture(self, name: str) -> None:
         """Use the hand's own USB link if set, else relay through the face."""
         (self.hand if self.config.hand_port else self.face).gesture(name)
+
+    def connect(self, log=lambda message: None) -> None:
+        """Open every configured board. Opening restarts a board, which takes
+        longer than a tool may, so do it before anyone asks for anything."""
+        for name, link in self.links.items():
+            if not link.port:
+                continue
+            try:
+                if name == "face":
+                    # A command, not just the port: the first one may go unanswered
+                    self.face.look(EYE_CENTER)
+                else:
+                    link.open()
+            except BoardError as error:  # tried again at the first command
+                log(str(error))
 
     def status(self) -> dict:
         return {name: bool(link.port) for name, link in self.links.items()}

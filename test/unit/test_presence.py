@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from agent.camera import Changes
+from agent.camera import Changes, Steady
 from robot.faces import with_info
 from robot.presence import Presence
 
@@ -99,6 +99,33 @@ class ChangesTest(unittest.TestCase):
         arrived("nobody")
         now[0] = 30
         self.assertTrue(arrived("1 person you do not know"))
+
+
+class SteadyTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 0.0
+        self.steady = Steady(clock=lambda: self.now)
+
+    def at(self, seconds, people):
+        self.now = seconds
+        return self.steady.pass_on(f"In front of you: {people}.")
+
+    def test_someone_must_stay_before_being_told(self):
+        self.assertIsNone(self.at(0, "Ruhan"))
+        self.assertIsNone(self.at(2, "Ruhan"))
+        self.assertIsNotNone(self.at(3, "Ruhan"))
+        self.assertIsNone(self.at(4, "nobody"))  # lost for a moment
+        self.assertIsNone(self.at(5, "Ruhan"))
+
+    def test_a_changing_headcount_is_told_rarely(self):
+        self.at(0, "1 person you do not know")
+        self.assertIsNotNone(self.at(3, "1 person you do not know"))
+        told = [self.at(t, f"{2 + t % 2} people you do not know") for t in range(4, 18)]
+        self.assertEqual(told, [None] * 14)
+        self.assertIsNotNone(self.at(18, "2 people you do not know"))
+
+    def test_a_lost_camera_is_told_at_once(self):
+        self.assertEqual(self.steady.pass_on("The camera is off."), "The camera is off.")
 
 
 if __name__ == "__main__":

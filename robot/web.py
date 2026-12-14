@@ -8,6 +8,7 @@ The query leaves the robot, and each search uses Firecrawl credits.
 import http.client
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -19,6 +20,7 @@ LONGEST_QUERY = 200
 TIMEOUT = 8         # seconds; below the server's time limit
 ERRORS = {401: "the search key was refused", 402: "the search credits are used up",
           429: "too many searches; try again in a minute"}
+PICTURE = re.compile(r"!\[[^\]]*\]\([^)]*\)?")  # markdown image
 
 
 def search(query: str, key: str = "") -> str:
@@ -42,7 +44,8 @@ def search(query: str, key: str = "") -> str:
         return "Failed: cannot reach the internet"
     except (ValueError, KeyError, TypeError, AttributeError):
         return "Failed: the search reply could not be read"
-    lines = [" ".join(f"{r.get('title', '')}: {r.get('description', '')}".split())[:LONGEST]
+    lines = [" ".join(PICTURE.sub("", f"{r.get('title', '')}: {r.get('description', '')}")
+                      .split())[:LONGEST]
              for r in found[:RESULTS]]
     if not lines:
         return "The web search found nothing. Say you do not know."

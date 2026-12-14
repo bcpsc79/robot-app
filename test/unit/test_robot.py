@@ -64,6 +64,16 @@ class RobotTest(unittest.TestCase):
         robot.gesture("peace")
         self.assertIn("HAND:PEACE", self.boards["face"].received[0])
 
+    def test_connect_opens_the_boards_and_survives_a_missing_one(self):
+        self.boards["face"].broken = True
+        problems = []
+        self.robot.connect(problems.append)
+        self.assertIn("face board", problems[0])
+        self.boards["face"].broken = False
+        self.robot.connect(problems.append)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("EYE:MANUAL:100", self.boards["face"].received[-1])
+
     def test_slow_reply_does_not_reopen_the_port(self):
         opened = []
 

@@ -9,6 +9,7 @@ try:
     from pipecat.frames.frames import InputAudioRawFrame
     from pipecat.processors.aggregators.llm_context import LLMContext
 
+    from agent.gate import AlwaysReady
     from agent.live import SleepyGemini
 except ImportError:
     SleepyGemini = None
@@ -90,6 +91,22 @@ class Asleep(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await self.llm.wake())
         await self.llm.sleep()
         self.llm.push_error.assert_not_called()
+
+
+@unittest.skipIf(SleepyGemini is None, "needs Pipecat: PYTHONPATH=deps")
+class WakeWithoutASessionTest(unittest.IsolatedAsyncioTestCase):
+    async def test_the_last_visitors_talk_is_dropped(self):
+        context = LLMContext([{"role": "user", "content": "my secret"}])
+        brain = AlwaysReady(context)
+        await brain.wake()
+        self.assertEqual(context.get_messages(), [])
+
+        async def earlier():
+            return [{"role": "user", "content": "kept"}]
+
+        brain.earlier = earlier
+        await brain.wake()
+        self.assertEqual(context.get_messages(), await earlier())
 
 
 if __name__ == "__main__":

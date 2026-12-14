@@ -90,7 +90,8 @@ python3 -m robot.vision --show
 For recognition, put photos in `faces/<Name>/*.jpg`, and what the robot should
 know about the person in `faces/<Name>/info.txt`. Check them with
 `python3 -m robot.faces`. The agent is told who is in front of the robot whenever
-that changes. `faces/` is not committed.
+that changes. Someone coming or going must hold for 3 seconds, and a change in
+only the number of strangers is passed on at most every 15 seconds. `faces/` is not committed.
 
 With `ALLOW_REMEMBER=1` the robot can also learn a face when asked
 (`remember_person`), correct the name (`rename_person`) and forget those it
@@ -132,3 +133,9 @@ its last 10 lines) only if the robot slept because of chatter or a lost
 connection, less than `HISTORY_KEEP_MINUTES` ago, and the camera does not see a
 different known person. After silence or "go to sleep" it starts a new one.
 Without sleep mode, a newly arrived visitor starts a new history file.
+
+## Sound on the Pi
+
+PortAudio must reach PipeWire: `sudo apt install pipewire-alsa`. If
+`/etc/asound.conf` names sound cards that are not there, override it in
+`~/.asoundrc` with `pcm.!default { type pipewire }` and the same for `ctl`.

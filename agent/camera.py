@@ -14,10 +14,48 @@ from pipecat.observers.base_observer import BaseObserver, FramePushed
 
 from robot.presence import PREFIX
 
+from .history import names_in
+
 NOBODY = f"{PREFIX} nobody."
 OFF = "The camera is off."  # as robot/vision.py says it
+SETTLE_SECONDS = 3.0  # someone coming or going must hold this long to be told
+COUNT_SECONDS = 15.0  # how often a change in only the headcount is told
 GONE_SECONDS = 15.0  # nobody for this long, so whoever comes next is greeted
 GREET = "They have just arrived."  # on a line of its own: names come before it
+
+
+def who(report: str) -> tuple:
+    """Whether anyone is there, and which known people."""
+    return report != NOBODY, frozenset(names_in(report))
+
+
+class Steady:
+    """Holds back camera reports that may not last, such as a face lost for a moment."""
+
+    def __init__(self, clock=time.monotonic):
+        self._clock = clock
+        self._told, self._told_at = NOBODY, float("-inf")
+        self._new, self._since = who(NOBODY), 0.0
+
+    def pass_on(self, report: str) -> str | None:
+        """The report if it should be told now, else None."""
+        now = self._clock()
+        if report == OFF:  # names must be withdrawn at once
+            self._told, self._new = NOBODY, who(NOBODY)
+            return report
+        if not report.startswith(PREFIX):
+            return None
+        if who(report) != self._new:
+            self._new, self._since = who(report), now
+        if report == self._told:
+            return None
+        if who(report) != who(self._told):
+            if now - self._since < SETTLE_SECONDS:
+                return None
+        elif now - self._told_at < COUNT_SECONDS:
+            return None
+        self._told, self._told_at = report, now
+        return report
 
 
 class Changes:
@@ -77,7 +115,7 @@ async def who_is_here(robot_tools) -> str:
 async def watch(robot_tools, worker, awake=lambda: True, greet: bool = False,
                 on_arrive=lambda: None, quiet=lambda: True,
                 interval: float = 1.0) -> None:
-    changes = Changes()
+    changes, steady = Changes(), Steady()
     on = None
     while True:
         await asyncio.sleep(interval)
@@ -87,9 +125,9 @@ async def watch(robot_tools, worker, awake=lambda: True, greet: bool = False,
             on = report != OFF
             logger.info("camera on" if on else "camera off (still opening, or none found)")
         if not awake():
-            changes = Changes()  # on waking, say again who is here
+            changes, steady = Changes(), Steady()  # on waking, say again who is here
             continue
-        if note := changes.note(report):
+        if note := changes.note(steady.pass_on(report) or ""):
             arrived = changes.arrived and quiet()
             if arrived:
                 on_arrive()
