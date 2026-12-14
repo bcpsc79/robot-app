@@ -8,6 +8,8 @@ No camera or OpenCV here, so it can be tested anywhere. A face is (x, y, w, h).
 """
 
 import threading
+import time
+import uuid
 from collections import deque
 
 PREFIX = "In front of you:"
@@ -20,6 +22,41 @@ class Track:
         self.checked_at = float("-inf")
         self.name = None  # None: not decided yet. "": someone unknown.
         self.votes = deque(maxlen=3)
+        self.visitor = ""  # an ID from Visitors, known or not
+
+
+class Visitors:
+    """Tells faces apart, strangers included, to know if someone has come back.
+
+    Held in memory only and dropped `keep` seconds after the face was last seen.
+    `similar(a, b)` says whether two face features are the same person.
+    """
+
+    SAMPLES = 8   # features per visitor, for different angles
+    MOST = 50     # visitors held at once
+
+    def __init__(self, similar, keep=30 * 60, clock=time.monotonic):
+        self._similar, self._keep, self._clock = similar, keep, clock
+        self._people = {}  # id -> (features, last seen)
+
+    def see(self, feature, current="") -> str:
+        """The ID for this face. `current` is what this face was a moment ago."""
+        now = self._clock()
+        self._people = {key: value for key, value in self._people.items()
+                        if now - value[1] <= self._keep}
+        keys = [current] if current in self._people else []
+        keys += [key for key in self._people if key != current]
+        key = next((k for k in keys
+                    if any(self._similar(known, feature) for known in self._people[k][0])), None)
+        if key is None:
+            if len(self._people) >= self.MOST:
+                del self._people[min(self._people, key=lambda k: self._people[k][1])]
+            key = f"visitor-{uuid.uuid4().hex[:8]}"
+            self._people[key] = (deque(maxlen=self.SAMPLES), now)
+        features = self._people[key][0]
+        features.append(feature)
+        self._people[key] = (features, now)
+        return key
 
 
 class Presence:
@@ -75,6 +112,15 @@ class Presence:
                 track.name = name
             elif track.votes.count("") == 3:
                 track.name = ""
+
+    def closest(self) -> set:
+        """What identifies the nearest person: their ID, and name if known.
+        Empty if nobody is there or they have not been made out yet."""
+        with self._lock:
+            track = max(self._tracks, key=lambda t: t.box[2], default=None)
+            if track is None or track.name is None:
+                return set()
+            return {key for key in (track.visitor, track.name) if key}
 
     def recheck(self, name=None):
         """Decide again about everyone (or one name), after the known people changed."""

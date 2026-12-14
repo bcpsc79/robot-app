@@ -4,7 +4,7 @@ from pathlib import Path
 
 from agent.camera import Changes, Steady
 from robot.faces import with_info
-from robot.presence import Presence
+from robot.presence import Presence, Visitors
 
 
 def face(x, width=100):
@@ -99,6 +99,39 @@ class ChangesTest(unittest.TestCase):
         arrived("nobody")
         now[0] = 30
         self.assertTrue(arrived("1 person you do not know"))
+
+
+class VisitorsTest(unittest.TestCase):
+    def setUp(self):
+        self.now = 0.0
+        # A "feature" is a number here; near ones are the same face
+        self.visitors = Visitors(lambda a, b: abs(a - b) < 2, keep=60, clock=lambda: self.now)
+
+    def test_a_stranger_who_comes_back_keeps_their_id(self):
+        first = self.visitors.see(10)
+        other = self.visitors.see(50)
+        self.assertNotEqual(first, other)
+        self.now = 30
+        self.assertEqual(self.visitors.see(11), first)
+        self.assertEqual(self.visitors.see(12.5, current=first), first)
+
+    def test_someone_else_in_the_same_spot_gets_their_own(self):
+        first = self.visitors.see(10)
+        self.assertNotEqual(self.visitors.see(50, current=first), first)
+
+    def test_faces_are_forgotten(self):
+        first = self.visitors.see(10)
+        self.now = 61
+        self.assertNotEqual(self.visitors.see(10), first)
+
+    def test_the_closest_person_is_the_one_identified(self):
+        p = Presence()
+        for i in range(3):
+            near, far = p.update([face(0, 150), face(400)], i * 0.5)
+            near.visitor, far.visitor = "visitor-near", "visitor-far"
+            p.record(near, "")
+            p.record(far, "Ruhan")
+        self.assertEqual(p.closest(), {"visitor-near"})
 
 
 class SteadyTest(unittest.TestCase):

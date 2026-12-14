@@ -6,6 +6,7 @@ computer has one, is still used.
 
 import asyncio
 import dataclasses
+import json
 import os
 import sys
 import threading
@@ -83,6 +84,10 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
     @server.tool(description="Who the camera sees now.")
     async def who_is_here() -> str:
         return tracker.describe()
+
+    @server.tool(description="IDs of the nearest person, for the agent's session history.")
+    async def closest_visitor() -> str:
+        return json.dumps(sorted(tracker.closest()), ensure_ascii=False)
 
     if robot.config.allow_see and os.environ.get("GOOGLE_API_KEY"):
         sight = Sight(tracker.snapshot)

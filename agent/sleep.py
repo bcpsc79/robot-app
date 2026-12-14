@@ -77,7 +77,8 @@ class Sleeper:
             self._before_bytes -= len(self._before.popleft().audio)
 
     def _start_waking(self) -> None:
-        self.log("wake word heard")
+        score = getattr(self.wake_word, "score", 0)  # none when woken by touch
+        self.log(f"woken, wake word score {score:.2f}" if score else "woken")
         self.state = WAKING
         self._woke_at = self.clock()
         self._held = list(self._before)

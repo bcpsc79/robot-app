@@ -86,7 +86,8 @@ class Screen(BaseObserver):
         """Serve the screen, and start the app if SCREEN=1, until cancelled."""
         try:
             async with serve(self._client, "127.0.0.1", port(), origins=ORIGINS):
-                if os.environ.get("SCREEN", "1") == "1":
+                # SCREEN_APP=0: deploy/supervise.py looks after the window
+                if os.environ.get("SCREEN", "1") == "1" and os.environ.get("SCREEN_APP", "1") == "1":
                     await _keep_app_running()
                 await asyncio.Future()
         except OSError as error:  # the robot must talk even without its screen

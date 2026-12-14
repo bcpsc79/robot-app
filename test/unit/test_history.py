@@ -13,10 +13,11 @@ class Sessions(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         self.time = datetime(2026, 12, 14, 10, 0, 0)
-        self.history = History(self.folder, now=lambda: self.time)
+        self.history = History(self.folder, now=lambda: self.time,
+                               clock=lambda: self.time.timestamp())
 
-    def talk(self, names=frozenset()):
-        earlier = self.history.start(names)
+    def talk(self, visitor=frozenset()):
+        earlier = self.history.start(visitor)
         self.history.say("visitor", "What is two ")
         self.history.say("visitor", "plus three? ")
         self.history.say("robot", "Five.")
@@ -37,37 +38,58 @@ class Sessions(unittest.TestCase):
             [("visitor", "What is two plus three?", None), ("robot", "Five.", None),
              (None, None, "silence")])
 
-    def test_goes_on_after_chatter_or_a_lost_connection(self):
-        for why in ("chatter", "offline"):
-            self.talk()
+    def test_the_same_person_goes_on_however_it_slept(self):
+        for why in ("asked", "silence", "chatter", "offline"):
+            self.talk({"visitor-a"})
             self.history.end(why)
             self.wait(minutes=4)
-            self.assertEqual(self.history.start()[-2:], [
+            self.assertEqual(self.history.start({"visitor-a"})[-2:], [
                 {"role": "user", "content": "What is two plus three?"},
-                {"role": "assistant", "content": "Five."}])
+                {"role": "assistant", "content": "Five."}], why)
         self.assertEqual(len(list(self.folder.glob("*.jsonl"))), 1)
 
-    def test_new_session_after_silence_goodbye_or_a_long_time(self):
-        for why, minutes in (("silence", 0), ("asked", 0), ("chatter", 6)):
-            self.talk()
-            self.history.end(why)
-            self.wait(minutes=minutes, seconds=1)
-            self.assertEqual(self.history.start(), [], why)
-        self.assertEqual(len(list(self.folder.glob("*.jsonl"))), 3)
+    def test_others_strangers_and_nobody_get_a_new_session(self):
+        for other in ({"visitor-b"}, {"visitor-c", "Nadia"}, set()):
+            self.talk({"visitor-a", "Rima"})
+            self.history.end("asked")
+            self.assertEqual(self.history.start(other), [], other)
 
-    def test_a_different_person_gets_a_new_session(self):
+    def test_after_a_long_time_it_is_new(self):
         self.talk({"Rima"})
-        self.history.end("chatter")
-        self.assertTrue(self.history.start({"Rima", "Karim"}))
-        self.history.end("chatter")
-        self.assertEqual(self.history.start({"Nadia"}), [])
+        self.history.end("asked")
+        self.wait(minutes=11)
+        self.assertEqual(self.history.start({"Rima"}), [])
+
+    def test_someone_in_between_does_not_lose_the_first_persons_talk(self):
+        self.talk({"visitor-a"})
+        self.history.end("asked")
+        self.history.start()  # a false wake with nobody there
+        self.history.end("silence")
+        self.talk({"visitor-b"})
+        self.history.end("asked")
+        self.assertEqual(len(self.history.start({"visitor-a"})), 2)
+
+    def test_a_wake_that_never_connected_loses_nothing(self):
+        self.talk({"Rima"})
+        self.history.end("asked")
+        self.history.start({"Rima"})
+        self.assertEqual(len(self.history.start({"Rima"})), 2)
+
+    def test_the_session_is_theirs_who_is_first_seen(self):
+        self.talk()
+        self.history.saw({"visitor-a"})
+        self.history.saw({"visitor-b"})  # walks past
+        self.history.saw({"visitor-a", "Rima"})  # recognised now
+        self.history.end("asked")
+        self.assertEqual(self.history.start({"visitor-b"}), [])
+        self.assertTrue(self.history.start({"Rima"}))
 
     def test_only_the_last_turns_are_reloaded(self):
-        self.history.start()
+        self.history.start({"Rima"})
         for i in range(30):
             self.history.say("visitor" if i % 2 else "robot", str(i))
         self.history.end("chatter")
-        self.assertEqual([m["content"] for m in self.history.start()],
+        self.assertEqual([m["content"] for m in self.history.start({"Rima"})],
                          [str(i) for i in range(20, 30)])
 
     def test_old_files_are_deleted(self):

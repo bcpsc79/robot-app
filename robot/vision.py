@@ -12,7 +12,7 @@ from . import remember
 from .config import ROOT, Config
 from .faces import FACES, FaceBank, photos, with_info
 from .link import BoardError
-from .presence import Presence
+from .presence import Presence, Visitors
 from .preview import Preview
 from .tracking import Follower
 
@@ -21,6 +21,7 @@ WIDTH, HEIGHT = 640, 480
 COUNTDOWN = 3  # seconds to get ready, when there is a screen to show it on
 CAPTURE_SECONDS = 8.0  # the pictures are spread over this long
 CAPTURE_LIMIT = 12.0   # and given up on after this long
+MAX_FPS = 15  # enough to follow a face; more only warms the Pi
 DETECT_WIDTH, DETECT_HEIGHT = 320, 240  # 8 ms on a Pi 5, against 43 ms at full size
 
 
@@ -79,6 +80,7 @@ class Recogniser:
         self.ready = threading.Event()  # set while there is nothing to do
         self.loaded = threading.Event()  # set once the photos have been read
         self.bank = self._bank
+        self._visitors = Visitors(self._bank.similar)
         self._thread = threading.Thread(target=self._run, daemon=True)
         self._thread.start()
 
@@ -101,7 +103,9 @@ class Recogniser:
             except queue.Empty:
                 continue
             try:
-                name = self._bank.match(self._bank.feature(frame, face))
+                feature = self._bank.feature(frame, face)
+                name = self._bank.match(feature)
+                track.visitor = self._visitors.see(feature, track.visitor)
                 self.presence.record(track, name)
             except Exception as error:
                 log(f"face recognition: {error}")
@@ -158,6 +162,9 @@ class FaceTracker:
         # Names first: someone leaving in between then only drops their text.
         names = self.presence.names()
         return with_info(self.presence.describe(), names)
+
+    def closest(self) -> set:
+        return self.presence.closest() if self.seeing else set()
 
     def snapshot(self) -> bytes | None:
         """The current picture as a JPEG, or None if the camera is not delivering."""
@@ -321,19 +328,20 @@ class FaceTracker:
         config = self.robot.config
         follower = Follower(self._look, config.invert_eyes, config.eye_gain, config.camera_center)
         recogniser = None
-        if photos() or config.allow_remember:
-            try:
-                recogniser = Recogniser(self.presence, config.face_match, self._stop)
-            except Exception as error:  # eyes must still follow
-                log(f"face recognition unavailable: {error}")
+        try:  # with no photos too: strangers are still told apart
+            recogniser = Recogniser(self.presence, config.face_match, self._stop)
+        except Exception as error:  # eyes must still follow
+            log(f"face recognition unavailable: {error}")
         self._recogniser = recogniser
         frames = LatestFrame(lambda: self._open_camera(cv2), self._stop)
         count, since = 0, time.monotonic()
+        handled = 0.0
         try:
             while not self._stop.is_set():
                 frame = frames.next()
-                if frame is None:
+                if frame is None or time.monotonic() - handled < 0.7 / MAX_FPS:
                     continue
+                handled = time.monotonic()
                 if not self.delivering.is_set():
                     log("camera on")
                 self.delivering.set()

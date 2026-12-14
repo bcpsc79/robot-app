@@ -33,8 +33,8 @@ from robot.config import ROOT, Config, load_env
 from robot.server import readiness
 
 from . import providers
-from .camera import Talk, watch, who_is_here
-from .history import History, names_in
+from .camera import Talk, closest_visitor, watch
+from .history import History
 from .language import ReplyLanguage
 from .record import Recorder
 from .screen import Screen
@@ -165,10 +165,11 @@ async def build_pipeline(fake: bool):
     server_args = ["-m", "robot.server"] + (["--fake"] if fake else [])
     robot_tools = MCPClient(server_params=StdioServerParameters(
         command=sys.executable, args=server_args, cwd=str(ROOT), env=dict(os.environ)))
-    # who_is_here is not for the model: camera notes tell it without being asked
+    # These are for the agent; camera notes tell the model who is there
+    internal = ("who_is_here", "closest_visitor")
     tools = ToolsSchema(standard_tools=[
         keep_talking(tool) for tool in (await robot_tools.tools()).standard_tools
-        if tool.name != "who_is_here"])
+        if tool.name not in internal])
     sleeping = os.environ.get("SLEEP_MODE", "0") == "1"
     if sleeping:
         tools = ToolsSchema(standard_tools=[*tools.standard_tools, GO_TO_SLEEP])
@@ -229,7 +230,7 @@ def remember_talk(brain, history: History, robot_tools: MCPClient) -> None:
     """On each wake, let the history decide what the model is told of earlier talk."""
 
     async def earlier() -> list:
-        return history.start(names_in(await who_is_here(robot_tools)))
+        return history.start(await closest_visitor(robot_tools))
 
     brain.earlier = earlier
 
@@ -249,7 +250,7 @@ async def main() -> None:
     new_visitor = lambda: None
     if os.environ.get("HISTORY", "1") == "1":
         history = History(ROOT / "data" / "sessions",
-                          keep_minutes=float(os.environ.get("HISTORY_KEEP_MINUTES", "5")),
+                          keep_minutes=float(os.environ.get("HISTORY_KEEP_MINUTES", "10")),
                           keep_days=int(os.environ.get("HISTORY_DAYS", "30")),
                           log=logger.warning)
         if gate:
@@ -276,7 +277,8 @@ async def main() -> None:
     awake = (lambda: gate.sleeper.awake) if gate else (lambda: True)
     # With sleep mode on the visitor speaks first, by saying "Hey Robot".
     greet = not gate and os.environ.get("GREET", "1") == "1"
-    camera = asyncio.create_task(watch(robot_tools, worker, awake, greet, new_visitor, talk.quiet))
+    camera = asyncio.create_task(watch(robot_tools, worker, awake, greet, new_visitor, talk.quiet,
+                                       on_visitor=history.saw if history else None))
     display = asyncio.create_task(screen.run())
     try:
         await runner.run()

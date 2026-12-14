@@ -64,7 +64,13 @@ using the webcam blocks face following.
 ## Production
 `./start.sh` (see README): prepares only what changed, checks, then
 `deploy/supervise.py` keeps the agent running. Versions: `requirements.lock`.
-Tested with a stand-in model; **not yet with Gemini**.
+Tested with a stand-in model. Autostart is on (`~/.config/autostart/robot.desktop`,
+desktop logs in by itself); **not yet checked through a reboot**.
+
+The Pi runs with `SLEEP_MODE=1`. Asleep, nothing goes to Google (traced with
+strace). `agent/__init__.py` turns off ONNX Runtime's reports to Microsoft.
+Waking continues the earlier talk only for the same face (`Visitors` in
+`robot/presence.py`); tested with photos as camera frames.
 
 ## Sleep mode
 Off by default (`SLEEP_MODE=0`) until `models/hey_robot.onnx` is trained and tested. `agent/sleep.py` holds the states, `agent/gate.py` sits

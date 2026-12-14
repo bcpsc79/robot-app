@@ -1,6 +1,7 @@
 """Tell the model who is in front of the robot, whenever that changes."""
 
 import asyncio
+import json
 import time
 
 from loguru import logger
@@ -100,21 +101,34 @@ class Talk(BaseObserver):
         return self._clock() - self._at >= GONE_SECONDS
 
 
-async def who_is_here(robot_tools) -> str:
-    """The camera's report, or "" if it cannot be had."""
+async def ask(robot_tools, tool: str) -> str:
+    """Call one of the robot's tools for the agent itself, or "" if it cannot be had."""
     try:
         # Not the tool's handler, which logs every call. vendor.lock pins this.
         session = await robot_tools._open_session(as_owner=False)
-        result = await session.call_tool("who_is_here", arguments={})
+        result = await session.call_tool(tool, arguments={})
         return "".join(getattr(part, "text", "") for part in result.content)
     except Exception as error:
         logger.debug(f"camera: {error}")  # also while shutting down
         return ""
 
 
+async def who_is_here(robot_tools) -> str:
+    """The camera's report, or "" if it cannot be had."""
+    return await ask(robot_tools, "who_is_here")
+
+
+async def closest_visitor(robot_tools) -> set:
+    """What identifies the person nearest the camera; empty if nobody is made out."""
+    try:
+        return set(json.loads(await ask(robot_tools, "closest_visitor") or "[]"))
+    except ValueError:  # the tool failed and said so in words
+        return set()
+
+
 async def watch(robot_tools, worker, awake=lambda: True, greet: bool = False,
                 on_arrive=lambda: None, quiet=lambda: True,
-                interval: float = 1.0) -> None:
+                on_visitor=None, interval: float = 1.0) -> None:
     changes, steady = Changes(), Steady()
     on = None
     while True:
@@ -127,6 +141,8 @@ async def watch(robot_tools, worker, awake=lambda: True, greet: bool = False,
         if not awake():
             changes, steady = Changes(), Steady()  # on waking, say again who is here
             continue
+        if on_visitor:
+            on_visitor(await closest_visitor(robot_tools))
         if note := changes.note(steady.pass_on(report) or ""):
             arrived = changes.arrived and quiet()
             if arrived:

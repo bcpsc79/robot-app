@@ -71,6 +71,8 @@ $env:PYTHONPATH="deps"; py -3.13 -m test.hardware.screen
 
 With `SCREEN=1`, `./run.sh` opens it. On Linux it is fullscreen and locked
 (`Ctrl+Q` closes; `F11` leaves fullscreen); set `SCREEN_KIOSK` to force either.
+Under `./start.sh`, closing the window (also `Alt+F4`) stops the whole robot, a
+crashed screen is opened again, and starting while it runs restarts it.
 
 Colours, type and size: `ui/src/theme.css`. Words: `ui/src/strings.ts`. Timings:
 `ui/src/config.ts`. `ui/src/components/ui/` is copied unchanged from
@@ -129,10 +131,11 @@ What is said is saved as text, one file per session, in `data/sessions/*.jsonl`
 (not committed). No audio is kept. Files older than `HISTORY_DAYS` are deleted;
 `HISTORY=0` saves nothing.
 
-With sleep mode on, the next wake goes on with the same session (the model gets
-its last 10 lines) only if the robot slept because of chatter or a lost
-connection, less than `HISTORY_KEEP_MINUTES` ago, and the camera does not see a
-different known person. After silence or "go to sleep" it starts a new one.
+With sleep mode on, waking goes on with a recent session (the model gets its last
+10 lines) if the person in front is the one who had it, within
+`HISTORY_KEEP_MINUTES`, however the robot went to sleep. Someone else, or nobody
+in view, starts a new one. Strangers are told apart by face too: that is held in
+memory only, for 30 minutes.
 Without sleep mode, a newly arrived visitor starts a new history file.
 
 ## Sound on the Pi
