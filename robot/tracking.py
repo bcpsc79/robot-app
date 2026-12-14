@@ -37,7 +37,7 @@ class Follower:
 
     MIN_CHANGE = 2         # degrees; smaller moves only make the servo jitter
     MIN_INTERVAL = 0.05    # seconds between serial commands
-    LOST_AFTER = 2.0       # seconds without a face before looking ahead again
+    LOST_AFTER = 2.0       # seconds without a face before another may be chosen freely
     SMOOTHING = 0.7        # the sketch smooths too
 
     def __init__(self, look, invert=False, gain=1.0, center=0.5):
@@ -57,9 +57,7 @@ class Follower:
             target = eye_angle(face, width, self.invert, self.gain, self.center)
             self._angle += (target - self._angle) * self.SMOOTHING
         elif now - self._seen_at >= self.LOST_AFTER:
-            self.face, self._angle = None, float(EYE_CENTER)
-        else:
-            return
+            self.face = None  # the eyes stay where they last saw someone
         angle = round(self._angle)
         if now - self._sent_at < self.MIN_INTERVAL:
             return
