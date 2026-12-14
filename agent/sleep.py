@@ -24,10 +24,11 @@ class Sleeper:
     """
 
     def __init__(self, wake_word, talking, brain, send, greet, timeout: float = 25.0,
-                 clock=time.monotonic, start_task=None, log=lambda message: None):
+                 unanswered: float = 45.0, clock=time.monotonic, start_task=None, log=lambda message: None):
         self.wake_word, self.talking, self.brain = wake_word, talking, brain
         self.send, self.greet = send, greet
         self.timeout, self.clock, self.start_task, self.log = timeout, clock, start_task, log
+        self.unanswered = unanswered  # longest the robot stays awake without replying
         self.on_change = lambda state: None  # for the screen
         self.on_offline = lambda: None
         self.on_sleep = lambda why: None  # for the history
@@ -100,7 +101,7 @@ class Sleeper:
     async def _wake(self) -> None:
         self.state = AWAKE
         self._bye = ""
-        self._last = self.clock()
+        self._last = self._replied = self.clock()
         self._deaf_until = 0.0
         held, self._held = self._held, []
         if self._spoke:  # they went straight on: send all of it
@@ -121,10 +122,15 @@ class Sleeper:
             return
         talking = await self.talking(frame.audio)
         busy = self.bot_speaking or bool(self.tools)
+        if busy:
+            self._replied = now
         if busy or (talking and not self._bye):
             self._last = now
         if not busy and now - self._last >= (BYE_SECONDS if self._bye else self.timeout):
             await self._sleep(self._bye or "silence")
+            return
+        if now - self._replied >= self.unanswered:  # talk that is not for the robot
+            await self._sleep(self._bye or "chatter")
             return
         await self.send(frame)
 

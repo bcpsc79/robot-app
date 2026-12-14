@@ -79,6 +79,18 @@ class SleepAndWake(unittest.IsolatedAsyncioTestCase):
         await self.hear(seconds=1.0)
         self.assertEqual(self.robot.state, AWAKE)
 
+    async def test_talk_it_does_not_answer_cannot_keep_it_awake(self):
+        await self.wake()
+        await self.hear("speech", 40)
+        self.assertEqual(self.robot.state, AWAKE)
+        self.robot.bot_speaking = True  # a reply starts the count again
+        await self.hear(seconds=1)
+        self.robot.bot_speaking = False
+        await self.hear("speech", 40)
+        self.assertEqual(self.robot.state, AWAKE)
+        await self.hear("speech", 10)
+        self.assertEqual((self.robot.state, self.brain.open), (ASLEEP, False))
+
     async def test_nothing_is_sent_while_asleep(self):
         await self.hear("speech", 60)
         self.assertEqual((self.robot.state, self.sent, self.brain.wakes), (ASLEEP, [], 0))
@@ -110,7 +122,7 @@ class SleepAndWake(unittest.IsolatedAsyncioTestCase):
 
     async def test_speech_keeps_it_awake(self):
         await self.wake()
-        for _ in range(4):
+        for _ in range(2):  # past the silence limit, short of the no-reply one
             await self.hear(seconds=20)
             await self.hear("speech", 1)
         self.assertEqual(self.robot.state, AWAKE)

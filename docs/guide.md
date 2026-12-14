@@ -23,7 +23,8 @@ stateDiagram-v2
 Off by default. Set `SLEEP_MODE=1` to turn it on. The robot then starts asleep:
 the microphone goes only to the wake word, on the Pi, and there is no Gemini
 session. "Hey Robot" opens one; it says "Yes?", or answers straight away if you
-went on talking. It sleeps after `SLEEP_AFTER_SECONDS` of quiet, or when told to.
+went on talking. It sleeps after `SLEEP_AFTER_SECONDS` of quiet, after
+`SLEEP_UNANSWERED_SECONDS` without replying (in a noisy room), or when told to.
 
 `models/hey_robot.onnx` is included but **not yet tested on a real microphone**.
 Tune `WAKE_SENSITIVITY` with:
@@ -69,7 +70,7 @@ $env:PYTHONPATH="deps"; py -3.13 -m test.hardware.screen
 ```
 
 With `SCREEN=1`, `./run.sh` opens it. On Linux it is fullscreen and locked
-(`Ctrl+Q` closes, `F11` leaves fullscreen); set `SCREEN_KIOSK` to force either.
+(`Ctrl+Q` closes; `F11` leaves fullscreen); set `SCREEN_KIOSK` to force either.
 
 Colours, type and size: `ui/src/theme.css`. Words: `ui/src/strings.ts`. Timings:
 `ui/src/config.ts`. `ui/src/components/ui/` is copied unchanged from
@@ -136,6 +137,5 @@ Without sleep mode, a newly arrived visitor starts a new history file.
 
 ## Sound on the Pi
 
-PortAudio must reach PipeWire: `sudo apt install pipewire-alsa`. If
-`/etc/asound.conf` names sound cards that are not there, override it in
-`~/.asoundrc` with `pcm.!default { type pipewire }` and the same for `ctl`.
+Install `pipewire-alsa`. The agent then uses the `pipewire` device, and so the
+microphone and speaker chosen on the desktop, whatever `/etc/asound.conf` says.

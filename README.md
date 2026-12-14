@@ -88,7 +88,7 @@ flowchart LR
 | `test/unit/` | Runs without hardware |
 | `test/hardware/` | Talks to the real boards, camera and mic |
 | `tools/` | Wake word training |
-| `deploy/` | Service file for auto-start |
+| `deploy/` | Keeps the robot running in production |
 | `vendor/` | Upstream clones, not committed; commits listed in `vendor.lock` |
 
 ### Documentation
@@ -111,7 +111,7 @@ You need Python 3.11 or newer, and Node.js 22 or newer for the chest screen.
 On the Pi, also:
 
 ```bash
-sudo apt install portaudio19-dev python3-opencv
+sudo apt install portaudio19-dev python3-opencv pipewire-alsa
 ```
 
 Then:
@@ -119,11 +119,6 @@ Then:
 ```bash
 git clone https://github.com/bcpsc79/robot-app.git
 cd robot-app
-
-# fetch the upstream sources at their pinned commits
-grep -v '^#' vendor.lock | while read -r name url commit; do
-  git clone "$url" "vendor/$name" && git -C "vendor/$name" checkout "$commit"
-done
 
 ./install.sh          # installs into deps/, no virtual environment
 ```
@@ -137,6 +132,19 @@ cp .env.example .env  # then add GOOGLE_API_KEY and the board ports
 ./run.sh --fake       # stand-in boards
 ./run.sh              # the real robot
 ```
+
+## Run in production (the Pi)
+
+```bash
+./start.sh               # prepare what changed, run, and restart if it stops
+./start.sh check         # prepare and check, without running
+./start.sh stop
+./start.sh autostart on  # start with the desktop (off to undo)
+./start.sh desktop       # Robot and Stop Robot icons on the desktop
+```
+
+Package versions are pinned in `requirements.lock`. Logs are in `logs/robot.log`.
+Closing the chest screen with `Ctrl+Q` leaves the robot running.
 
 `--fake` replaces the boards only. A camera, if there is one, is still used.
 Never commit `.env`.
