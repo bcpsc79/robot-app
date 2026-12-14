@@ -112,8 +112,9 @@ follows on from what you and the person were saying. People asking and answering
 each other, plans and errands among friends, announcements and TV are not for you:
 say nothing at all, not even a remark that you are staying quiet. After two or three
 such in a row, call go_to_sleep with reason "chatter"; a real question to you starts
-the count again. When told to go to sleep, say a short goodbye and call it with
-reason "asked". Messages already there when you wake are your earlier talk with this
+the count again. When told to go to sleep, stop or be quiet, or they say goodbye,
+in either language (such as "ঘুমাও", "থামো", "বিদায়"), say a short goodbye and call it
+with reason "asked". Messages already there when you wake are your earlier talk with this
 visitor: use them if asked, do not answer them again."""
 
 GO_TO_SLEEP = FunctionSchema(
@@ -131,6 +132,19 @@ def system_prompt(sleeping: bool = False, tools=()) -> str:
     parts = [PROMPT, *abilities, UNTRUSTED, SLEEP_PROMPT if sleeping else "",
              school.pinned()]
     return "\n\n".join(part for part in parts if part)
+
+
+def sound_server() -> int | None:
+    """The PipeWire device, if there is one. The system's own default may point
+    at a sound card that is not there. None = leave it to the default."""
+    import pyaudio
+
+    audio = pyaudio.PyAudio()
+    try:
+        return next((i for i in range(audio.get_device_count())
+                     if audio.get_device_info_by_index(i)["name"] == "pipewire"), None)
+    finally:
+        audio.terminate()
 
 
 def keep_talking(tool: FunctionSchema) -> FunctionSchema:
@@ -173,8 +187,10 @@ async def build_pipeline(fake: bool):
                           **extra)
     tts = providers.build("TTS") if providers.provider("TTS") else None
 
+    device = sound_server()
     transport = LocalAudioTransport(LocalAudioTransportParams(
-        audio_in_enabled=True, audio_out_enabled=True))
+        audio_in_enabled=True, audio_out_enabled=True,
+        input_device_index=device, output_device_index=device))
     # Without echo cancellation the robot would hear and answer itself.
     mute = os.environ.get("MUTE_WHILE_SPEAKING", "1") == "1"
     context = LLMContext(tools=tools) if stt else LLMContext()
@@ -194,7 +210,8 @@ async def build_pipeline(fake: bool):
             llm.start_asleep()
             brain = llm
         gate = SleepGate(WakeWord(float(os.environ.get("WAKE_SENSITIVITY", "0.5"))), brain,
-                         timeout=float(os.environ.get("SLEEP_AFTER_SECONDS", "25")))
+                         timeout=float(os.environ.get("SLEEP_AFTER_SECONDS", "25")),
+                         unanswered=float(os.environ.get("SLEEP_UNANSWERED_SECONDS", "45")))
 
         async def go_to_sleep(params):
             gate.sleeper.request_sleep(params.arguments.get("reason", "asked"))

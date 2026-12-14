@@ -31,7 +31,7 @@ class TrackingTest(unittest.TestCase):
         a, b = face(200, 100), face(440, 105)
         self.assertEqual(choose([a, b], 640, previous=a), a)
 
-    def test_commands_are_steady_and_return_to_centre(self):
+    def test_commands_are_steady_and_hold_when_lost(self):
         sent = []
         follower = Follower(sent.append)
         for i in range(20):
@@ -42,8 +42,11 @@ class TrackingTest(unittest.TestCase):
         count = len(sent)
         follower.update([], 640, 4.5)  # briefly lost: hold still
         self.assertEqual(len(sent), count)
-        follower.update([], 640, 7.0)
-        self.assertEqual(sent[-1], 100)
+        follower.update([], 640, 7.0)  # gone: stay at the same angle
+        self.assertEqual(len(sent), count)
+        follower.sent = None  # a command moved the eyes: go back to where they were
+        follower.update([], 640, 8.0)
+        self.assertAlmostEqual(sent[-1], sent[-2], delta=1)
 
 
 class PauseTest(unittest.TestCase):

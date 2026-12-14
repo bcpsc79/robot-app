@@ -61,6 +61,11 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 Only one program at a time can use the face board or the camera. A browser tab
 using the webcam blocks face following.
 
+## Production
+`./start.sh` (see README): prepares only what changed, checks, then
+`deploy/supervise.py` keeps the agent running. Versions: `requirements.lock`.
+Tested with a stand-in model; **not yet with Gemini**.
+
 ## Sleep mode
 Off by default (`SLEEP_MODE=0`) until `models/hey_robot.onnx` is trained and tested. `agent/sleep.py` holds the states, `agent/gate.py` sits
 after the microphone, `agent/live.py` opens and closes the Gemini session. Each
@@ -85,7 +90,7 @@ See `docs/guide.md`. `agent/screen.py` (hub and launcher), `agent/screen_state.p
 `robot/preview.py` (camera, port 8766), `ui/` (Electron). The sleep screen only
 shows with `SLEEP_MODE=1`. To check on the Pi: Node.js version, Electron starts,
 CPU with voice and camera together, and whether plugging in the HDMI screen moves
-the sound output. `deploy/robot.service` does not yet wait for the desktop.
+the sound output. Production runs with `./start.sh`.
 
 ## Face recognition
 Photos go in `faces/<Name>/*.jpg` (not committed; copy to the Pi by hand).
@@ -138,5 +143,5 @@ under-18s before students talk to it.
   WiFi, less debug output. Needs an Arduino upload tool.
 - Jaw movement following speech.
 - Drive testing with the wheels off the ground.
-- Auto-start with `deploy/robot.service`. Not installed; the chest screen also needs
-  the desktop's display, which a user service may not have at boot.
+- Turn on auto-start (`./start.sh autostart on`) once a real conversation has
+  been tried, then check it after a reboot.

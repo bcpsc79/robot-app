@@ -10,3 +10,8 @@ ui/dist/
 faces/
 # School records (python3 -m robot.school --build)
 data/
+# Production logs
+logs/
+deps.new/
+deps.old/
+vendor/pipecat.new/
