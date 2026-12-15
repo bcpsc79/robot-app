@@ -55,8 +55,13 @@ class Face:
             raise BoardError(f"unknown gesture {name!r}")
         self.command(f"HAND:{name.upper()}")
 
-    def jaw(self, openness: float) -> None:
-        self.command(f"JAW:SET:{max(0.0, min(1.0, openness)):.2f}")
+    def jaw(self, openness: float, wait: bool = True) -> None:
+        """`wait=False` is for chewing: the next position soon replaces a lost one."""
+        command = f"JAW:SET:{max(0.0, min(1.0, openness)):.2f}"
+        if wait:
+            self.command(command)
+        else:
+            self.link.send(json.dumps({"command": command}))
 
 
 class Hand:

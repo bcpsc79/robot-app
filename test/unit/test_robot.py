@@ -2,6 +2,7 @@ import threading
 import time
 import unittest
 
+from robot.chew import Chewer
 from robot.config import Config
 from robot.fake import FakeBoard, fake_opener
 from robot.link import BoardError, Link
@@ -73,6 +74,19 @@ class RobotTest(unittest.TestCase):
         robot = Robot(Config(face_port="face"), fake_opener(self.boards))
         robot.gesture("peace")
         self.assertIn("HAND:PEACE", self.boards["face"].received[0])
+
+    def test_chewing_opens_and_shuts_until_told_to_stop(self):
+        robot = Robot(Config(face_port="face"), fake_opener(self.boards))
+        chewer = Chewer(robot, step=0.01)
+        chewer.set(True)
+        time.sleep(0.1)
+        chewer.set(False)
+        sent = list(self.boards["face"].received)
+        self.assertIn("JAW:SET:0.70", sent[0])
+        self.assertIn("JAW:SET:0.00", sent[-1])
+        self.assertGreater(len(sent), 3)
+        time.sleep(0.05)
+        self.assertEqual(self.boards["face"].received, sent)
 
     def test_show_movements_moves_eyes_then_hand(self):
         robot = Robot(Config(face_port="face"), fake_opener(self.boards))

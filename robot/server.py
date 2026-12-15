@@ -15,6 +15,7 @@ from mcp.server.mcpserver import MCPServer
 
 from . import news, school, weather, web
 from .boards import GESTURES
+from .chew import Chewer
 from .config import Config
 from .faces import photos
 from .link import BoardError
@@ -35,6 +36,8 @@ WANDER_SECONDS = 20.0
 def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
     # WARNING: the agent asks who is here every second
     server = MCPServer("robot", log_level="WARNING")
+
+    chewer = Chewer(robot)
 
     async def within(job, *args, done: str = "", limit: float = TIME_LIMIT_SECONDS) -> str:
         """Run a blocking job off the loop and answer only when it has ended, with
@@ -74,6 +77,7 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
 
     @server.tool(description="Open the mouth: 0 is closed, 1 is fully open.")
     async def jaw(openness: float) -> str:
+        chewer.hold(LOOK_SECONDS)  # or chewing would undo it at once
         return await within(robot.face.jaw, openness, done="Sent jaw position")
 
     @server.tool(description="Start or stop following the person in front with the eyes.")
@@ -87,6 +91,11 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
             if not await asyncio.to_thread(tracker.delivering.wait, 3):
                 return "Failed: the camera is not giving pictures"
         return "Following" if enabled else "Stopped following"
+
+    @server.tool(description="Chew while my voice plays, for the agent.")
+    async def chew(speaking: bool) -> str:
+        await asyncio.to_thread(chewer.set, speaking)
+        return ""
 
     @server.tool(description="Who the camera sees now.")
     async def who_is_here() -> str:

@@ -39,6 +39,7 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 | Sleep mode, "Hey Robot" | Unit tests only. **No `models/hey_robot.onnx` yet; not run against Gemini, a mic or the Pi** |
 | Chest screen (`ui/`) | Run on Windows with a real Pipecat pipeline, made-up speech and camera picture. **Not tried with Gemini, on the Pi or on the 5 inch display** |
 | Movement demo, handshake | `show_movements` run on the robot. **The new instructions are not tried on Gemini**; handshake not yet confirmed by a person |
+| Chewing while speaking | `robot/chew.py`, `agent/mouth.py`. Unit test only; **not yet seen on the robot** |
 | Drive board | Was disconnected. Never tested |
 | Voice agent | Real keys, test audio, stand-in boards: tools work in Bangla and English. **Not tried with a mic or on the Pi** |
 
@@ -50,7 +51,7 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 - Installed with apt: `python3-opencv` (`python3-serial` was reinstalled to
   repair a corrupted cache file).
 - `.env` is not committed. Copy `.env.example` and set `FACE_PORT`.
-- Eye calibration: `INVERT_EYES=1`, `EYE_GAIN=1.8`, `CAMERA_CENTER=0.26`.
+- Eye calibration: `INVERT_EYES=1`, `EYE_GAIN=1.8`, `CAMERA_CENTER=0.52` (15 December).
   Recalibrate if the camera moves: `python3 -m test.hardware.snapshot`.
 
 ## Run
@@ -144,7 +145,25 @@ under-18s before students talk to it.
 ## Later
 - Update face and hand sketches: board ID, hand replies, hand over USB without
   WiFi, less debug output. Needs an Arduino upload tool.
-- Jaw chewing while the robot's voice is playing (asked for 14 December).
 - Drive testing with the wheels off the ground.
 - Turn on auto-start (`./start.sh autostart on`) once a real conversation has
   been tried, then check it after a reboot.
+
+## Open bugs found 15 December (from `data/sessions/` and `logs/robot.log`; not fixed yet)
+1. **Every wake starts a fresh chat.** `SleepyGemini.wake()` (`agent/live.py`) calls
+   `earlier()` at once, which runs `history.start(await closest_visitor(...))`
+   (`agent/main.py`). The camera has not named anyone yet: `Presence.closest()` is
+   empty until 2 agreeing votes, and the first `[Camera]` line comes 5 to 7 s after
+   the wake (`watch` also resets `Changes`/`Steady` on sleep, and waits
+   `SETTLE_SECONDS`). `History.start` needs `s.visitor & visitor`, so an empty set
+   never matches and a new `Session()` is made. Fix: open Gemini empty, then load the
+   matching earlier turns once the camera has settled; or keep the camera's
+   recognition warm while asleep.
+2. **Names many people it does not know.** Names flip within seconds in a small group
+   (e.g. `Jotirmoy, Raiyan` -> `Himel, Jotirmoy, Raiyan` -> `Jotirmoy, Sohag`), so some
+   are false matches. 11 people are enrolled, `FACE_MATCH=0.363` (SFace default), and a
+   name needs only 2 of 3 votes (`Presence.record`). The model repeats every name in
+   the `[Camera]` note, and also claims to know someone from earlier talk when the
+   camera is off. Fix: stricter `FACE_MATCH`, 3 of 5 votes, a margin over the
+   second-best match, and tell the model to name only the "Closest" person and never
+   to infer identity from the talk. Tune on real faces with `python3 -m robot.faces`.

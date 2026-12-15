@@ -101,15 +101,15 @@ class Talk(BaseObserver):
         return self._clock() - self._at >= GONE_SECONDS
 
 
-async def ask(robot_tools, tool: str) -> str:
+async def ask(robot_tools, tool: str, arguments: dict | None = None) -> str:
     """Call one of the robot's tools for the agent itself, or "" if it cannot be had."""
     try:
         # Not the tool's handler, which logs every call. vendor.lock pins this.
         session = await robot_tools._open_session(as_owner=False)
-        result = await session.call_tool(tool, arguments={})
+        result = await session.call_tool(tool, arguments=arguments or {})
         return "".join(getattr(part, "text", "") for part in result.content)
     except Exception as error:
-        logger.debug(f"camera: {error}")  # also while shutting down
+        logger.debug(f"{tool}: {error}")  # also while shutting down
         return ""
 
 

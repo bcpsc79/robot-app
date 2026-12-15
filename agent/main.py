@@ -36,6 +36,7 @@ from . import providers
 from .camera import Talk, closest_visitor, watch
 from .history import History
 from .language import ReplyLanguage
+from .mouth import Mouth
 from .record import Recorder
 from .screen import Screen
 
@@ -179,7 +180,7 @@ async def build_pipeline(fake: bool):
     robot_tools = MCPClient(server_params=StdioServerParameters(
         command=sys.executable, args=server_args, cwd=str(ROOT), env=dict(os.environ)))
     # These are for the agent; camera notes tell the model who is there
-    internal = ("who_is_here", "closest_visitor")
+    internal = ("who_is_here", "closest_visitor", "chew")
     tools = ToolsSchema(standard_tools=[
         keep_talking(tool) for tool in (await robot_tools.tools()).standard_tools
         if tool.name not in internal])
@@ -275,10 +276,10 @@ async def main() -> None:
             def new_visitor():  # without sleep mode, only the camera can tell
                 history.end("left")
                 history.start()
-    talk = Talk()
+    talk, mouth = Talk(), Mouth()
     worker = PipelineWorker(
         pipeline,
-        observers=[screen, talk] + ([Recorder(history, output)] if history else []),
+        observers=[screen, talk, mouth] + ([Recorder(history, output)] if history else []),
         idle_timeout_secs=None,  # a robot waits as long as it takes
         processor_unusable_policy=ProcessorUnusablePolicy.END,  # exit; systemd restarts
     )
@@ -293,11 +294,13 @@ async def main() -> None:
     camera = asyncio.create_task(watch(robot_tools, worker, awake, greet, new_visitor, talk.quiet,
                                        on_visitor=history.saw if history else None))
     display = asyncio.create_task(screen.run())
+    chewing = asyncio.create_task(mouth.run(robot_tools))
     try:
         await runner.run()
     finally:
         camera.cancel()
         display.cancel()
+        chewing.cancel()
         await asyncio.gather(display, return_exceptions=True)
         if history:
             history.flush()
