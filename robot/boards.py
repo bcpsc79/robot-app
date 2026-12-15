@@ -10,6 +10,7 @@ GESTURES = (
     "open", "fist", "thumbsup", "thumbsdown", "peace", "ok", "point", "pinch",
     "pinkyup", "pinkyringup", "iloveyou", "swag", "gimme",
     "number1", "number2", "number3", "number4", "number5",
+    "handshake",
 )
 EYE_RIGHT, EYE_CENTER, EYE_LEFT = 60, 100, 130
 
@@ -20,7 +21,7 @@ class Face:
     def __init__(self, link: Link):
         self.link = link
 
-    def _command(self, command: str) -> None:
+    def command(self, command: str) -> None:
         def reply(line):
             try:
                 data = json.loads(line)
@@ -40,22 +41,22 @@ class Face:
         angle = max(EYE_RIGHT, min(EYE_LEFT, int(angle)))
         command = f"EYE:MANUAL:{angle}"
         if wait:
-            self._command(command)
+            self.command(command)
         else:
             self.link.send(json.dumps({"command": command}))
         return angle
 
     def look_around(self) -> None:
-        self._command("EYE:CIRCUMSTANCES")
+        self.command("EYE:CIRCUMSTANCES")
 
     def gesture(self, name: str) -> None:
         """Relay to the hand over the face board's WiFi."""
         if name not in GESTURES:
             raise BoardError(f"unknown gesture {name!r}")
-        self._command(f"HAND:{name.upper()}")
+        self.command(f"HAND:{name.upper()}")
 
     def jaw(self, openness: float) -> None:
-        self._command(f"JAW:SET:{max(0.0, min(1.0, openness)):.2f}")
+        self.command(f"JAW:SET:{max(0.0, min(1.0, openness)):.2f}")
 
 
 class Hand:

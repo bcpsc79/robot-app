@@ -2,6 +2,7 @@
 
     python3 -u -m test.hardware.bridge            # leave running
     python3 -m test.hardware.bridge HAND:FIST     # send one command
+    python3 -m test.hardware.bridge quit          # stop it
 """
 
 import json
@@ -40,6 +41,9 @@ def serve():
         client, _ = server.accept()
         with client:
             command = client.recv(100).decode()
+            if command == "quit":  # lets go of the port
+                client.sendall(b"bye")
+                break
             port.reset_input_buffer()
             port.write((json.dumps({"command": command}) + "\n").encode())
             lines = read_until_status(port, 6)

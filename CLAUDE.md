@@ -1,4 +1,4 @@
-# Handoff: where the work stands (13 December 2026)
+# Handoff: where the work stands (14 December 2026)
 
 Read this first, then `README.md`.
 
@@ -30,7 +30,7 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 |---|---|
 | Face board (USB) | Works. Eyes confirmed moving by a person |
 | Hand | Commands accepted via the face board's WiFi; fingers and gestures confirmed. Not seen on USB |
-| Jaw | **Not moving**, although commands are accepted |
+| Jaw | Works. Confirmed moving by a person (14 December) |
 | Face following | Works on the Pi. Direction and middle calibrated |
 | Face recognition | Tested with one photo fed as camera frames. **Not tried on the robot** |
 | Remember / forget a face | Unit tests, and real OpenCV with still photos on Windows. **Not tried on the robot** |
@@ -38,6 +38,7 @@ New body part = new adapter in `robot/boards.py` and a tool in `robot/server.py`
 | Weather and news | Real APIs, and by text against Gemini Live in Bangla and English. **Not tried by voice** |
 | Sleep mode, "Hey Robot" | Unit tests only. **No `models/hey_robot.onnx` yet; not run against Gemini, a mic or the Pi** |
 | Chest screen (`ui/`) | Run on Windows with a real Pipecat pipeline, made-up speech and camera picture. **Not tried with Gemini, on the Pi or on the 5 inch display** |
+| Movement demo, handshake | `show_movements` run on the robot. **The new instructions are not tried on Gemini**; handshake not yet confirmed by a person |
 | Drive board | Was disconnected. Never tested |
 | Voice agent | Real keys, test audio, stand-in boards: tools work in Bangla and English. **Not tried with a mic or on the Pi** |
 
@@ -67,7 +68,7 @@ using the webcam blocks face following.
 Tested with a stand-in model. Autostart is on (`~/.config/autostart/robot.desktop`,
 desktop logs in by itself); **not yet checked through a reboot**.
 
-The Pi runs with `SLEEP_MODE=1`. Asleep, nothing goes to Google (traced with
+The Pi runs with `SLEEP_MODE=1` and `ALLOW_REMEMBER=1` (15 December; not yet tried by voice). Asleep, nothing goes to Google (traced with
 strace). `agent/__init__.py` turns off ONNX Runtime's reports to Microsoft.
 Waking continues the earlier talk only for the same face (`Visitors` in
 `robot/presence.py`); tested with photos as camera frames.
@@ -115,16 +116,12 @@ copy it to the Pi). `web_search` needs `FIRECRAWL_API_KEY`.
 late.
 
 ## Known problems
-1. **Jaw.** Firmware uses GPIO19, 20 to 54 degrees. With servo power off, move
-   the jaw signal wire to GPIO18 (eye pin) and send eye commands: if it moves,
-   the servo is fine and GPIO19 or its wire is at fault.
-2. **USB over-current** occurred once on all ports while plugging in, and the
+1. **USB over-current** occurred once on all ports while plugging in, and the
    face board later reconnected by itself. Cause unknown; check servo power.
-3. `--show` (live window) hangs when started from Claude's shell.
-4. Opening the face port restarts the board; allow about 10 s.
-5. The face sketch blocks up to 2 s while it cannot reach the hand.
-6. The hand sketch sends no serial replies; thumbs down equals fist.
-7. `test/hardware/show.py` has never been run.
+2. `--show` (live window) hangs when started from Claude's shell.
+3. Opening the face port restarts the board; allow about 10 s.
+4. The face sketch blocks up to 2 s while it cannot reach the hand.
+5. The hand sketch sends no serial replies; thumbs down equals fist.
 
 ## Next: voice agent
 Needs Python 3.11 or newer. Each stage is chosen in `.env` (`agent/providers.py`).
@@ -147,7 +144,7 @@ under-18s before students talk to it.
 ## Later
 - Update face and hand sketches: board ID, hand replies, hand over USB without
   WiFi, less debug output. Needs an Arduino upload tool.
-- Jaw movement following speech.
+- Jaw chewing while the robot's voice is playing (asked for 14 December).
 - Drive testing with the wheels off the ground.
 - Turn on auto-start (`./start.sh autostart on`) once a real conversation has
   been tried, then check it after a reboot.

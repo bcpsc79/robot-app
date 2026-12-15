@@ -52,6 +52,13 @@ def build(robot: Robot, tracker: FaceTracker) -> MCPServer:
     async def gesture(name: str) -> str:
         return await within(robot.gesture, name, done=f"Sent {name}")
 
+    @server.tool(description="Show what my body can do: eyes left, right and centre, then "
+                             "fist and open hand. Takes about 5 seconds. Use it when asked "
+                             "whether I can move, or to show my movements.")
+    async def show_movements() -> str:
+        tracker.pause(LOOK_SECONDS)
+        return await within(robot.show_movements, done="Showed the eye and hand movements")
+
     @server.tool(description="Turn the eyes. 60 is right, 100 is straight ahead, 130 is left.")
     async def look(angle: int) -> str:
         tracker.pause(LOOK_SECONDS)

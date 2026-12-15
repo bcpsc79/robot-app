@@ -5,7 +5,7 @@
 #   ./start.sh check          prepare and check everything, without running
 #   ./start.sh stop           stop the running robot
 #   ./start.sh autostart on   start when the Pi's desktop starts (off to undo)
-#   ./start.sh desktop        put Robot and Stop Robot icons on the desktop
+#   ./start.sh desktop        put Robot, Stop Robot and Robot Control on the desktop
 cd "$(dirname "$0")" || exit 1
 root="$PWD"
 entry="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/robot.desktop"
@@ -24,6 +24,8 @@ desktop)
     mkdir -p "$desktop"
     icon "$desktop/Robot.desktop" Robot media-playback-start ""
     icon "$desktop/Stop Robot.desktop" "Stop Robot" media-playback-stop stop
+    printf '[Desktop Entry]\nType=Application\nName=Robot Control\nIcon=input-gaming\nExec=python3 "%s/tools/control_panel.py"\nTerminal=false\n' \
+        "$root" > "$desktop/Robot Control.desktop"
     echo "Icons are on the desktop."
     exit 0 ;;
 autostart)

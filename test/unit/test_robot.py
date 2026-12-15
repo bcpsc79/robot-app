@@ -74,6 +74,13 @@ class RobotTest(unittest.TestCase):
         robot.gesture("peace")
         self.assertIn("HAND:PEACE", self.boards["face"].received[0])
 
+    def test_show_movements_moves_eyes_then_hand(self):
+        robot = Robot(Config(face_port="face"), fake_opener(self.boards))
+        robot.show_movements(wait=lambda seconds: None)
+        sent = " ".join(self.boards["face"].received)
+        order = ["EYE:MANUAL:130", "EYE:MANUAL:60", "EYE:MANUAL:100", "HAND:FIST", "HAND:OPEN"]
+        self.assertEqual(sorted(order, key=sent.index), order)
+
     def test_connect_opens_the_boards_and_survives_a_missing_one(self):
         self.boards["face"].broken = True
         problems = []

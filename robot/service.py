@@ -1,6 +1,8 @@
 """Owns every board. The only code that touches serial ports."""
 
-from .boards import EYE_CENTER, Drive, Face, Hand
+import time
+
+from .boards import EYE_CENTER, EYE_LEFT, EYE_RIGHT, Drive, Face, Hand
 from .config import Config
 from .link import BoardError, Link, open_serial
 
@@ -20,6 +22,15 @@ class Robot:
     def gesture(self, name: str) -> None:
         """Use the hand's own USB link if set, else relay through the face."""
         (self.hand if self.config.hand_port else self.face).gesture(name)
+
+    def show_movements(self, wait=time.sleep) -> None:
+        """The demonstration: eyes left, right and centre, then fist and open."""
+        for angle in (EYE_LEFT, EYE_RIGHT, EYE_CENTER):
+            self.face.look(angle)
+            wait(0.8)
+        self.gesture("fist")
+        wait(1.2)
+        self.gesture("open")
 
     def connect(self, log=lambda message: None) -> None:
         """Open every configured board. Opening restarts a board, which takes

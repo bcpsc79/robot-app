@@ -140,8 +140,11 @@ cp .env.example .env  # then add GOOGLE_API_KEY and the board ports
 ./start.sh check         # prepare and check, without running
 ./start.sh stop
 ./start.sh autostart on  # start with the desktop (off to undo)
-./start.sh desktop       # Robot and Stop Robot icons on the desktop
+./start.sh desktop       # Robot, Stop Robot and Robot Control icons on the desktop
 ```
+
+**Robot Control** moves the eyes, hand and jaw by hand. It only opens while the
+robot is stopped, and starting the robot closes it.
 
 Package versions are pinned in `requirements.lock`. Logs are in `logs/robot.log`.
 Closing the chest screen with `Ctrl+Q` leaves the robot running.
@@ -201,7 +204,7 @@ The people who built the robot itself, from
 |---|---|
 | Eyes, face following | Working on the robot |
 | Hand gestures | Working on the robot |
-| Jaw | **Not moving**, although commands are accepted |
+| Jaw | Working on the robot; does not yet move with speech |
 | Voice agent | Tried with test audio and stand-in boards; not with a mic or on the Pi |
 | Chest screen | Run on Windows; not on the Pi |
 | Face recognition, sleep mode | Not tried on the robot |
