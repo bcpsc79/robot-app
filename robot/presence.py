@@ -21,7 +21,7 @@ class Track:
         self.seen_at = now
         self.checked_at = float("-inf")
         self.name = None  # None: not decided yet. "": someone unknown.
-        self.votes = deque(maxlen=3)
+        self.votes = deque(maxlen=5)
         self.visitor = ""  # an ID from Visitors, known or not
 
 
@@ -106,11 +106,12 @@ class Presence:
         """One recognition result. `name` is "" if the face matched nobody."""
         with self._lock:
             track.votes.append(name)
-            # A name needs two agreeing results. "Unknown" needs three, so that
-            # one bad frame of a known person does not make them a stranger.
-            if name and track.votes.count(name) >= 2:
+            # A name needs three agreeing results of the last five, so that a face
+            # matching someone else for a moment is not named. "Unknown" needs three
+            # too, so that bad frames of a known person do not make them a stranger.
+            if name and track.votes.count(name) >= 3:
                 track.name = name
-            elif track.votes.count("") == 3:
+            elif track.votes.count("") >= 3:
                 track.name = ""
 
     def closest(self) -> set:

@@ -1,7 +1,10 @@
+import asyncio
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
+from agent import camera
 from agent.camera import Changes, Steady
 from robot.faces import with_info
 from robot.presence import Presence, Visitors
@@ -16,16 +19,23 @@ class PresenceTest(unittest.TestCase):
         for track, name in zip(presence.update(faces, now), names):
             presence.record(track, name)
 
-    def test_a_name_needs_two_agreeing_results(self):
+    def test_a_name_needs_three_agreeing_results(self):
         p = Presence()
-        self.see(p, [face(100)], ["Ruhan"], 0)
+        for i in range(2):
+            self.see(p, [face(100 + i)], ["Ruhan"], i * 0.5)
         self.assertEqual(p.describe(), "In front of you: nobody.")
-        self.see(p, [face(110)], ["Ruhan"], 0.5)
+        self.see(p, [face(110)], ["Ruhan"], 1.0)
         self.assertEqual(p.describe(), "In front of you: Ruhan.")
+
+    def test_a_face_that_flips_between_names_is_not_named(self):
+        p = Presence()
+        for i, name in enumerate(["Ruhan", "Other", "Ruhan", "Other", "Third"]):
+            self.see(p, [face(100)], [name], i * 0.5)
+        self.assertEqual(p.describe(), "In front of you: nobody.")
 
     def test_one_bad_result_does_not_change_the_name(self):
         p = Presence()
-        for i, name in enumerate(["Ruhan", "Ruhan", "", "Other", ""]):
+        for i, name in enumerate(["Ruhan", "Ruhan", "Ruhan", "", "Other"]):
             self.see(p, [face(100)], [name], i * 0.5)
         self.assertEqual(p.describe(), "In front of you: Ruhan.")
 
@@ -38,11 +48,11 @@ class PresenceTest(unittest.TestCase):
 
     def test_people_leave_after_a_while(self):
         p = Presence()
-        for i in range(2):
+        for i in range(3):
             self.see(p, [face(100)], ["Ruhan"], i * 0.5)
-        p.update([], 1.0)  # briefly lost
+        p.update([], 1.5)  # briefly lost
         self.assertIn("Ruhan", p.describe())
-        p.update([], 3.0)
+        p.update([], 3.6)
         self.assertEqual(p.describe(), "In front of you: nobody.")
 
     def test_checks_are_rare_and_skip_small_faces(self):
@@ -50,7 +60,7 @@ class PresenceTest(unittest.TestCase):
         tracks = p.update([face(0, 40), face(300)], 0)
         self.assertEqual(p.due(tracks, 0), 1)
         self.assertIsNone(p.due(tracks, 0.1))
-        for _ in range(2):
+        for _ in range(3):
             p.record(tracks[1], "Ruhan")
         self.assertIsNone(p.due(tracks, 1.0))
         self.assertEqual(p.due(tracks, 3.0), 1)
@@ -159,6 +169,57 @@ class SteadyTest(unittest.TestCase):
 
     def test_a_lost_camera_is_told_at_once(self):
         self.assertEqual(self.steady.pass_on("The camera is off."), "The camera is off.")
+
+
+class WakeWaitTest(unittest.TestCase):
+    def run_wait(self, answers):
+        answers, slept = list(answers), []
+
+        async def closest(_tools):
+            return answers.pop(0) if len(answers) > 1 else answers[0]
+
+        async def sleep(seconds):
+            slept.append(seconds)
+
+        with mock.patch.object(camera, "closest_visitor", closest):
+            visitor = asyncio.run(camera.wait_for_visitor(None, 1.0, 0.25, sleep))
+        return visitor, slept
+
+    def test_it_waits_for_the_camera_to_make_the_person_out(self):
+        visitor, slept = self.run_wait([set(), set(), {"visitor-1", "Ruhan"}])
+        self.assertEqual(visitor, {"visitor-1", "Ruhan"})
+        self.assertEqual(len(slept), 2)
+
+    def test_it_gives_up_when_nobody_is_there(self):
+        visitor, slept = self.run_wait([set()])
+        self.assertEqual(visitor, set())
+        self.assertEqual(len(slept), 4)
+
+
+class MatchTest(unittest.TestCase):
+    def bank(self, scores):
+        import numpy
+        from robot.faces import FaceBank
+
+        bank = FaceBank.__new__(FaceBank)
+        bank._np, bank.threshold = numpy, 0.45
+        bank._lock = __import__("threading").Lock()
+        bank.names = list(scores)
+        bank._features = [numpy.array([s]) for s in scores.values()]
+        return bank
+
+    def test_a_close_second_person_means_unknown(self):
+        bank = self.bank({"A": 0.60, "B": 0.58})
+        self.assertEqual(bank.match(numpy_one()), "")
+
+    def test_a_clear_best_is_named_and_a_weak_one_is_not(self):
+        self.assertEqual(self.bank({"A": 0.80, "B": 0.20}).match(numpy_one()), "A")
+        self.assertEqual(self.bank({"A": 0.40, "B": 0.10}).match(numpy_one()), "")
+
+
+def numpy_one():
+    import numpy
+    return numpy.array([1.0])
 
 
 if __name__ == "__main__":

@@ -15,7 +15,9 @@ FACES = ROOT / "faces"
 DETECTOR = ROOT / "models" / "face_detection_yunet_2023mar.onnx"
 RECOGNISER = ROOT / "models" / "face_recognition_sface_2021dec.onnx"
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
-MATCH = 0.363  # OpenCV's recommended cosine threshold for SFace
+MATCH = 0.45  # SFace's own default is 0.363; on the team's photos other people reach 0.36
+               # and the same person stays above 0.50
+MARGIN = 0.05  # the best person must beat every other person by this much
 LARGEST_SIDE = 640  # photos are shrunk to this; YuNet misses very large faces
 LONGEST_INFO = 1000  # characters per person, so one file cannot fill the context
 
@@ -110,7 +112,12 @@ class FaceBank:
                 return ""
             scores = self._np.stack(self._features) @ feature  # cosine similarity
             best = int(scores.argmax())
-            return self.names[best] if scores[best] >= self.threshold else ""
+            if scores[best] < self.threshold:
+                return ""
+            rest = [s for s, n in zip(scores, self.names) if n != self.names[best]]
+            if rest and scores[best] - max(rest) < MARGIN:
+                return ""  # could be someone else too
+            return self.names[best]
 
     def similar(self, a, b) -> bool:
         return float(a @ b) >= self.threshold

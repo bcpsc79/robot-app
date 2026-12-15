@@ -149,21 +149,18 @@ under-18s before students talk to it.
 - Turn on auto-start (`./start.sh autostart on`) once a real conversation has
   been tried, then check it after a reboot.
 
-## Open bugs found 15 December (from `data/sessions/` and `logs/robot.log`; not fixed yet)
-1. **Every wake starts a fresh chat.** `SleepyGemini.wake()` (`agent/live.py`) calls
-   `earlier()` at once, which runs `history.start(await closest_visitor(...))`
-   (`agent/main.py`). The camera has not named anyone yet: `Presence.closest()` is
-   empty until 2 agreeing votes, and the first `[Camera]` line comes 5 to 7 s after
-   the wake (`watch` also resets `Changes`/`Steady` on sleep, and waits
-   `SETTLE_SECONDS`). `History.start` needs `s.visitor & visitor`, so an empty set
-   never matches and a new `Session()` is made. Fix: open Gemini empty, then load the
-   matching earlier turns once the camera has settled; or keep the camera's
-   recognition warm while asleep.
-2. **Names many people it does not know.** Names flip within seconds in a small group
-   (e.g. `Jotirmoy, Raiyan` -> `Himel, Jotirmoy, Raiyan` -> `Jotirmoy, Sohag`), so some
-   are false matches. 11 people are enrolled, `FACE_MATCH=0.363` (SFace default), and a
-   name needs only 2 of 3 votes (`Presence.record`). The model repeats every name in
-   the `[Camera]` note, and also claims to know someone from earlier talk when the
-   camera is off. Fix: stricter `FACE_MATCH`, 3 of 5 votes, a margin over the
-   second-best match, and tell the model to name only the "Closest" person and never
-   to infer identity from the talk. Tune on real faces with `python3 -m robot.faces`.
+## Fixed 15 December: lost chat on wake, false names (unit tests only; **not yet tried on the robot**)
+1. **Chat lost on wake.** Some wakes did continue (several sessions have two or more
+   `sleep` lines), others did not. When the camera had not yet named the nearest
+   face at the moment of waking, `closest_visitor` was empty, nothing matched, and a
+   new `Session` started. Now `earlier()` uses `agent/camera.py: wait_for_visitor`,
+   which waits up to 3 s for the camera to make the person out. If the room is empty
+   or the face is not made out in 3 s, the chat is still new. Check by ear.
+2. **False names.** On the team's 30 photos, other people reach 0.361 and the same
+   person stays above 0.506, so `FACE_MATCH` is now 0.45 (SFace default 0.363; set in
+   `.env` too), the best person must beat all others by `MARGIN` 0.05
+   (`FaceBank.match`), and a name needs 3 of the last 5 results (`Presence.record`).
+   The prompt says to name only the "Closest" person and never to know someone from
+   earlier talk. Live camera frames are noisier than photos: if real people turn
+   "unknown", lower `FACE_MATCH` to about 0.40; if wrong names remain, raise it.
+Restart the agent for these to take effect.

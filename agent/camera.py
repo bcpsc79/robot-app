@@ -126,6 +126,18 @@ async def closest_visitor(robot_tools) -> set:
         return set()
 
 
+async def wait_for_visitor(robot_tools, seconds: float = 3.0, step: float = 0.25,
+                           sleep=asyncio.sleep) -> set:
+    """Who is nearest, giving the camera a moment to make them out after a wake."""
+    waited = 0.0
+    while True:
+        visitor = await closest_visitor(robot_tools)
+        if visitor or waited >= seconds:
+            return visitor
+        await sleep(step)
+        waited += step
+
+
 async def watch(robot_tools, worker, awake=lambda: True, greet: bool = False,
                 on_arrive=lambda: None, quiet=lambda: True,
                 on_visitor=None, interval: float = 1.0) -> None:
