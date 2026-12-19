@@ -204,11 +204,11 @@ The people who built the robot itself, from
 |---|---|
 | Eyes, face following | Working on the robot |
 | Hand gestures | Working on the robot |
-| Jaw | Working on the robot; does not yet move with speech |
-| Voice agent | Tried with test audio and stand-in boards; not with a mic or on the Pi |
-| Chest screen | Run on Windows; not on the Pi |
-| Face recognition, sleep mode | Not tried on the robot |
-| Drive board | Never tested |
+| Jaw | Working on the robot |
+| Voice agent | Working on the robot |
+| Chest screen | Working on the robot |
+| Face recognition, sleep mode | Working on the robot |
+| Drive board | Never tested with voice |
 
 ## Security
 
